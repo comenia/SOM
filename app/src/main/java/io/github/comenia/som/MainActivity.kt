@@ -4,17 +4,19 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import io.github.comenia.som.ui.AppViewModels
+import io.github.comenia.som.ui.accounts.AccountEditScreen
+import io.github.comenia.som.ui.accounts.AccountsScreen
+import io.github.comenia.som.ui.accounts.AccountsViewModel
+import io.github.comenia.som.ui.stores.StoresScreen
+import io.github.comenia.som.ui.stores.StoresViewModel
 import io.github.comenia.som.ui.theme.SomTheme
 
 class MainActivity : ComponentActivity() {
@@ -23,29 +25,47 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             SomTheme {
-                HomeScreen()
+                SomNavHost()
             }
         }
     }
 }
 
+private object Routes {
+    const val STORES = "stores"
+    const val ACCOUNTS = "accounts"
+    const val ACCOUNT_EDIT = "account_edit/{id}"
+    const val NEW_ID = -1L
+    fun accountEdit(id: Long = NEW_ID) = "account_edit/$id"
+}
+
 @Composable
-private fun HomeScreen() {
-    Scaffold { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text(
-                text = stringResource(R.string.app_name),
-                style = MaterialTheme.typography.headlineMedium,
+private fun SomNavHost() {
+    val navController = rememberNavController()
+    NavHost(navController = navController, startDestination = Routes.STORES) {
+        composable(Routes.STORES) {
+            StoresScreen(
+                viewModel = viewModel<StoresViewModel>(factory = AppViewModels.Factory),
+                onOpenAccounts = { navController.navigate(Routes.ACCOUNTS) },
             )
-            Text(
-                text = "버전 ${BuildConfig.VERSION_NAME}",
-                style = MaterialTheme.typography.bodyMedium,
+        }
+        composable(Routes.ACCOUNTS) {
+            AccountsScreen(
+                viewModel = viewModel<AccountsViewModel>(factory = AppViewModels.Factory),
+                onBack = { navController.popBackStack() },
+                onAdd = { navController.navigate(Routes.accountEdit()) },
+                onEdit = { navController.navigate(Routes.accountEdit(it)) },
+            )
+        }
+        composable(
+            Routes.ACCOUNT_EDIT,
+            arguments = listOf(navArgument("id") { type = NavType.LongType }),
+        ) { entry ->
+            val id = entry.arguments?.getLong("id")?.takeIf { it != Routes.NEW_ID }
+            AccountEditScreen(
+                viewModel = viewModel<AccountsViewModel>(factory = AppViewModels.Factory),
+                accountId = id,
+                onDone = { navController.popBackStack() },
             )
         }
     }

@@ -1,0 +1,61 @@
+package io.github.comenia.som.ui.accounts
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import io.github.comenia.som.data.AccountForm
+import io.github.comenia.som.data.AccountRepository
+import io.github.comenia.som.data.DuplicateAccountException
+import io.github.comenia.som.data.Platform
+import io.github.comenia.som.data.db.AccountSummary
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+class AccountsViewModel(private val repository: AccountRepository) : ViewModel() {
+
+    val accounts: StateFlow<List<AccountSummary>> = repository.observeAccounts()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    suspend fun load(id: Long): AccountForm? = repository.getForm(id)
+
+    /**
+     * 저장. 성공하면 null, 실패하면 사용자에게 보여줄 메시지를 [onDone] 으로 넘긴다.
+     * [id] 가 null 이면 새 계정.
+     */
+    fun save(
+        id: Long?,
+        platform: Platform,
+        alias: String,
+        loginId: String,
+        password: String,
+        onDone: (error: String?) -> Unit,
+    ) {
+        val trimmedId = loginId.trim()
+        val error = when {
+            trimmedId.isEmpty() -> "아이디를 입력해 주세요."
+            id == null && password.isEmpty() -> "비밀번호를 입력해 주세요."
+            else -> null
+        }
+        if (error != null) {
+            onDone(error)
+            return
+        }
+        viewModelScope.launch {
+            try {
+                if (id == null) {
+                    repository.add(platform, alias.trim(), trimmedId, password)
+                } else {
+                    repository.update(id, platform, alias.trim(), trimmedId, password)
+                }
+                onDone(null)
+            } catch (e: DuplicateAccountException) {
+                onDone(e.message)
+            } catch (e: Exception) {
+                onDone("저장하지 못했어요: ${e.message}")
+            }
+        }
+    }
+
+    fun delete(id: Long) = viewModelScope.launch { repository.delete(id) }
+}

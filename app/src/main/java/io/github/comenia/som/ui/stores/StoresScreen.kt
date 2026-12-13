@@ -1,0 +1,166 @@
+package io.github.comenia.som.ui.stores
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.comenia.som.BuildConfig
+import io.github.comenia.som.data.db.StoreEntity
+
+/** 첫 화면: 통합 매장 목록. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun StoresScreen(
+    viewModel: StoresViewModel,
+    onOpenAccounts: () -> Unit,
+) {
+    val stores by viewModel.stores.collectAsStateWithLifecycle()
+    var showAdd by rememberSaveable { mutableStateOf(false) }
+    var renaming by rememberSaveable { mutableStateOf<Long?>(null) }
+    var deleting by rememberSaveable { mutableStateOf<Long?>(null) }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("품절매니저") },
+                actions = { TextButton(onClick = onOpenAccounts) { Text("계정 관리") } },
+            )
+        },
+        floatingActionButton = {
+            ExtendedFloatingActionButton(onClick = { showAdd = true }) { Text("+ 매장 추가") }
+        },
+    ) { padding ->
+        if (stores.isEmpty()) {
+            Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("등록된 매장이 없어요.", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "오른쪽 아래 '매장 추가'로 매장을 만들어 주세요.",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Text(
+                        "버전 ${BuildConfig.VERSION_NAME}",
+                        style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier.padding(top = 24.dp),
+                    )
+                }
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize().padding(padding),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(stores, key = { it.id }) { store ->
+                    StoreRow(
+                        store = store,
+                        onRename = { renaming = store.id },
+                        onDelete = { deleting = store.id },
+                    )
+                }
+            }
+        }
+    }
+
+    if (showAdd) {
+        NameDialog(
+            title = "매장 추가",
+            initial = "",
+            onConfirm = { viewModel.add(it); showAdd = false },
+            onDismiss = { showAdd = false },
+        )
+    }
+    renaming?.let { id ->
+        val store = stores.find { it.id == id }
+        if (store != null) {
+            NameDialog(
+                title = "매장 이름 변경",
+                initial = store.name,
+                onConfirm = { viewModel.rename(id, it); renaming = null },
+                onDismiss = { renaming = null },
+            )
+        }
+    }
+    deleting?.let { id ->
+        val store = stores.find { it.id == id }
+        if (store != null) {
+            ConfirmDialog(
+                title = "매장 삭제",
+                message = "'${store.name}' 매장을 삭제할까요?",
+                onConfirm = { viewModel.delete(id); deleting = null },
+                onDismiss = { deleting = null },
+            )
+        }
+    }
+}
+
+@Composable
+private fun StoreRow(store: StoreEntity, onRename: () -> Unit, onDelete: () -> Unit) {
+    Card(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(store.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            TextButton(onClick = onRename) { Text("이름 변경") }
+            TextButton(onClick = onDelete) { Text("삭제") }
+        }
+    }
+}
+
+@Composable
+fun NameDialog(title: String, initial: String, onConfirm: (String) -> Unit, onDismiss: () -> Unit) {
+    var text by rememberSaveable { mutableStateOf(initial) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            OutlinedTextField(
+                value = text,
+                onValueChange = { text = it },
+                label = { Text("매장 이름") },
+                singleLine = true,
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(text) }, enabled = text.isNotBlank()) { Text("저장") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("취소") } },
+    )
+}
+
+@Composable
+fun ConfirmDialog(title: String, message: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = { Text(message) },
+        confirmButton = { TextButton(onClick = onConfirm) { Text("삭제") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("취소") } },
+    )
+}
