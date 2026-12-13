@@ -59,4 +59,23 @@ class ItemGrouperTest {
         val b = Item("쿠팡", "카페라떼")
         assertEquals(2, group(a, b).size)
     }
+
+    @Test
+    fun bracketSuffixOnlyDiffers() {
+        val a = Item("배민", "이디야워터")
+        val b = Item("쿠팡", "이디야워터(500ml)")
+        val c = Item("땡겨요", "이디야워터")
+        assertEquals(setOf(setOf(a, b, c)), group(a, b, c))
+        val d = Item("배민", "아이스콘 초코(1box)")
+        val e = Item("쿠팡", "아이스콘 초코(케이스)")
+        assertEquals(setOf(setOf(d, e)), group(d, e))
+    }
+
+    @Test
+    fun bracketSizesOnSamePlatformStaySeparate() {
+        val a = Item("배민", "아메리카노(R)")
+        val b = Item("배민", "아메리카노(L)")
+        val c = Item("쿠팡", "아메리카노")
+        assertEquals(3, group(a, b, c).size)
+    }
 }
