@@ -13,13 +13,29 @@ android {
         applicationId = "io.github.comenia.som"
         minSdk = 35 // Android 15
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.2.0"
+        // GitHub Actions 실행 번호를 버전 코드로 써서, 새 빌드가 항상 이전 빌드보다 높게 한다.
+        versionCode = providers.environmentVariable("GITHUB_RUN_NUMBER").orNull?.toIntOrNull() ?: 1
+        versionName = "0.3.0"
+    }
+
+    // 정식 서명 키: GitHub Secrets 에서 CI가 파일로 풀어 경로를 넘겨준다. 키 파일은 저장소에 넣지 않는다.
+    val keystorePath = providers.environmentVariable("SIGNING_KEYSTORE_FILE").orNull
+    signingConfigs {
+        if (keystorePath != null) {
+            create("release") {
+                storeFile = file(keystorePath)
+                storePassword = providers.environmentVariable("SIGNING_STORE_PASSWORD").get()
+                keyAlias = providers.environmentVariable("SIGNING_KEY_ALIAS").get()
+                keyPassword = providers.environmentVariable("SIGNING_KEY_PASSWORD").get()
+            }
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
+            // 키가 없을 때(로컬 빌드 등)는 테스트용 키로 서명한다.
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
 
