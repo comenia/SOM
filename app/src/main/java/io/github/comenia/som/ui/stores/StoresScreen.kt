@@ -11,6 +11,20 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import android.content.Intent
+import android.net.Uri
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -41,6 +55,27 @@ fun StoresScreen(
     onOpenStore: (Long) -> Unit,
 ) {
     val stores by viewModel.stores.collectAsStateWithLifecycle()
+    val message by viewModel.message.collectAsStateWithLifecycle()
+    val update by viewModel.update.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val snackbar = remember { SnackbarHostState() }
+    var menuOpen by remember { mutableStateOf(false) }
+    var confirmImport by remember { mutableStateOf<Uri?>(null) }
+
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        uri?.let { viewModel.exportBackup(context.contentResolver, it) }
+    }
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        confirmImport = uri
+    }
+
+    LaunchedEffect(Unit) { viewModel.checkUpdateOnce() }
+    LaunchedEffect(message) {
+        message?.let {
+            snackbar.showSnackbar(it, withDismissAction = true)
+            viewModel.message.value = null
+        }
+    }
     var showAdd by rememberSaveable { mutableStateOf(false) }
     var renaming by rememberSaveable { mutableStateOf<Long?>(null) }
     var deleting by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -49,9 +84,39 @@ fun StoresScreen(
         topBar = {
             TopAppBar(
                 title = { Text("품절매니저") },
-                actions = { TextButton(onClick = onOpenAccounts) { Text("계정 관리") } },
+                actions = {
+                    TextButton(onClick = onOpenAccounts) { Text("계정 관리") }
+                    Box {
+                        TextButton(onClick = { menuOpen = true }) { Text("⋮") }
+                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            DropdownMenuItem(
+                                text = { Text("백업 내보내기") },
+                                onClick = {
+                                    menuOpen = false
+                                    val day = SimpleDateFormat("yyyyMMdd", Locale.KOREA).format(Date())
+                                    exportLauncher.launch("품절매니저-백업-$day.json")
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("백업 가져오기") },
+                                onClick = {
+                                    menuOpen = false
+                                    importLauncher.launch(arrayOf("application/json", "application/octet-stream", "text/plain"))
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("업데이트 확인 (현재 ${BuildConfig.VERSION_NAME})") },
+                                onClick = {
+                                    menuOpen = false
+                                    viewModel.checkUpdate(manual = true)
+                                },
+                            )
+                        }
+                    }
+                },
             )
         },
+        snackbarHost = { SnackbarHost(snackbar) },
         floatingActionButton = {
             ExtendedFloatingActionButton(onClick = { showAdd = true }) { Text("+ 매장 추가") }
         },
@@ -97,6 +162,52 @@ fun StoresScreen(
             onDismiss = { showAdd = false },
         )
     }
+    confirmImport?.let { uri ->
+        AlertDialog(
+            onDismissRequest = { confirmImport = null },
+            title = { Text("백업 가져오기") },
+            text = {
+                Text(
+                    "백업의 매장 이름, 플랫폼 매장 연결, 품목 묶음을 가져와요. 지금 있는 내용은 지우지 않고 합쳐요.\n" +
+                        "로그인 정보는 백업에 없으니, 계정 관리에서 계정을 등록하고 '연결'해 주세요.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.importBackup(context.contentResolver, uri)
+                    confirmImport = null
+                }) { Text("가져오기") }
+            },
+            dismissButton = { TextButton(onClick = { confirmImport = null }) { Text("취소") } },
+        )
+    }
+
+    update?.let { release ->
+        AlertDialog(
+            onDismissRequest = { viewModel.update.value = null },
+            title = { Text("새 버전 ${release.version}") },
+            text = {
+                Column {
+                    Text("지금 버전은 ${BuildConfig.VERSION_NAME}이에요. 다운로드한 APK를 열어 설치해 주세요.")
+                    if (release.notes.isNotBlank()) {
+                        Text(
+                            release.notes.take(500),
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(release.apkUrl ?: release.pageUrl)))
+                    viewModel.update.value = null
+                }) { Text("다운로드") }
+            },
+            dismissButton = { TextButton(onClick = { viewModel.update.value = null }) { Text("나중에") } },
+        )
+    }
+
     renaming?.let { id ->
         val store = stores.find { it.id == id }
         if (store != null) {

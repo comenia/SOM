@@ -45,6 +45,7 @@ class SyncService(
     private val db: AppDatabase,
     private val accounts: AccountRepository,
     private val sessions: WebSessionManager,
+    private val backup: io.github.comenia.som.data.BackupManager,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
@@ -167,16 +168,20 @@ class SyncService(
                 old.id
             }
             if (old?.storeId == null) {
-                // 이름이 비슷한 통합 매장에 연결, 없으면 새로 만든다
+                // 백업에서 가져온 연결이 있으면 그대로, 없으면 이름이 비슷한 통합 매장에 연결, 그것도 없으면 새로 만든다
                 val stores = db.storeDao().getAll()
-                val match = NameMatcher.best(store.name, stores) { it.name }
+                val fromBackup = backup.pendingStoreFor(platform, store.externalId)
+                val match = fromBackup?.let { name -> stores.firstOrNull { it.name == name } }
+                    ?: NameMatcher.best(fromBackup ?: store.name, stores) { it.name }
                 val storeId = match?.id ?: db.storeDao().insert(
-                    StoreEntity(name = store.name, createdAt = System.currentTimeMillis()),
+                    StoreEntity(name = fromBackup ?: store.name, createdAt = System.currentTimeMillis()),
                 ).also { created++ }
                 dao.link(id, storeId)
                 linked++
             }
         }
+        // 백업에서 가져온 품목 묶음 등 대기 중인 내용 적용
+        runCatching { backup.applyPending() }
         return ConnectResult.Success(remote.size, linked, created)
     }
 

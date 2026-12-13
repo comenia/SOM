@@ -63,6 +63,9 @@ interface StoreDao {
 
 @Dao
 interface PlatformStoreDao {
+    @Query("SELECT * FROM platform_store")
+    suspend fun getAll(): List<PlatformStoreEntity>
+
     @Query("SELECT * FROM platform_store WHERE account_id = :accountId")
     suspend fun forAccount(accountId: Long): List<PlatformStoreEntity>
 
@@ -130,6 +133,9 @@ interface PlatformItemDao {
 
 @Dao
 interface ItemLinkDao {
+    @Query("SELECT * FROM item_link")
+    suspend fun getAll(): List<ItemLinkEntity>
+
     @Query(
         "SELECT * FROM item_link WHERE platform_store_id IN " +
             "(SELECT id FROM platform_store WHERE store_id = :storeId)",
