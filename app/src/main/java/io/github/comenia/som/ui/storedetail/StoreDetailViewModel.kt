@@ -65,6 +65,8 @@ data class UnifiedItem(
     }
 }
 
+enum class SelectMode { ACTION, MERGE }
+
 enum class ItemFilter(val label: String) {
     ALL("전체"), SOLD_OUT("품절"), HIDDEN("숨김"), ON_SALE("판매중"), PARTIAL("일부 플랫폼만")
 }
@@ -136,6 +138,9 @@ class StoreDetailViewModel(
     /** 선택 모드에서 고른 품목의 key */
     val selection = MutableStateFlow<Set<String>>(emptySet())
 
+    /** 선택 모드 종류: 짧게 누르면 처리(품절/숨김), 묶음 창의 [다른 품목과 묶기]는 묶기 */
+    val selectMode = MutableStateFlow(SelectMode.ACTION)
+
     /** 화면 아래에 잠깐 보여 줄 안내 */
     val message = MutableStateFlow<String?>(null)
 
@@ -182,7 +187,14 @@ class StoreDetailViewModel(
     fun refresh() = sync.refreshStore(storeId)
 
     fun toggleSelect(item: UnifiedItem) {
+        if (selection.value.isEmpty()) selectMode.value = SelectMode.ACTION
         selection.update { if (item.key in it) it - item.key else it + item.key }
+    }
+
+    /** [item] 을 고른 상태로 묶기 모드를 시작한다. */
+    fun startMerge(item: UnifiedItem) {
+        selectMode.value = SelectMode.MERGE
+        selection.value = setOf(item.key)
     }
 
     fun clearSelection() {

@@ -63,6 +63,7 @@ data class ProcessRun(
  * - 끝나면 메뉴·옵션을 다시 불러와 실제로 바뀌었는지 확인한다.
  */
 class ProcessService(
+    private val context: android.content.Context,
     private val db: AppDatabase,
     private val sessions: WebSessionManager,
     private val sync: SyncService,
@@ -91,6 +92,8 @@ class ProcessService(
                     )
                 }
             _run.value = ProcessRun(storeId, action, entries)
+            // 앱이 뒤로 가도 멈추지 않게 알림과 함께 도는 서비스를 띄운다
+            runCatching { ProcessForegroundService.start(context) }
             coroutineScope {
                 items.groupBy { it.platformStoreId }.forEach { (psId, list) ->
                     val ps = platformStores[psId] ?: return@forEach

@@ -65,7 +65,7 @@ import java.util.Locale
 
 /**
  * 매장 화면: 여러 플랫폼의 같은 메뉴/옵션을 한 줄로 묶어 보여 주고, 초성 검색과 상태별 필터를 제공한다.
- * 품절/숨김 처리는 다음 단계에서 붙는다.
+ * 품목을 짧게 누르면 처리(품절/숨김) 선택, 길게 누르면 묶음 정보(빼기/다른 품목과 묶기)가 나온다.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
@@ -79,6 +79,9 @@ fun StoreDetailScreen(viewModel: StoreDetailViewModel, onBack: () -> Unit) {
     val message by viewModel.message.collectAsStateWithLifecycle()
     var detailKey by rememberSaveable { mutableStateOf<String?>(null) }
     val selecting = selection.isNotEmpty()
+    val selectMode by viewModel.selectMode.collectAsStateWithLifecycle()
+    val merging = selecting && selectMode == SelectMode.MERGE
+    var platformsExpanded by rememberSaveable { mutableStateOf(false) }
     val process by viewModel.process.collectAsStateWithLifecycle()
     var confirmAction by rememberSaveable { mutableStateOf<ItemAction?>(null) }
     var processHidden by rememberSaveable { mutableStateOf(false) }
@@ -97,11 +100,16 @@ fun StoreDetailScreen(viewModel: StoreDetailViewModel, onBack: () -> Unit) {
 
     Scaffold(
         topBar = {
-            if (selecting) {
+            if (merging) {
+                TopAppBar(
+                    title = { Text("묶을 품목 선택 (${selection.size}개)") },
+                    navigationIcon = { TextButton(onClick = viewModel::clearSelection) { Text("취소") } },
+                    actions = { TextButton(onClick = viewModel::mergeSelected) { Text("묶기") } },
+                )
+            } else if (selecting) {
                 TopAppBar(
                     title = { Text("${selection.size}개 선택") },
                     navigationIcon = { TextButton(onClick = viewModel::clearSelection) { Text("취소") } },
-                    actions = { TextButton(onClick = viewModel::mergeSelected) { Text("묶기") } },
                 )
             } else {
                 TopAppBar(
@@ -113,7 +121,15 @@ fun StoreDetailScreen(viewModel: StoreDetailViewModel, onBack: () -> Unit) {
         },
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
-            if (selecting) {
+            if (merging) {
+                Surface(tonalElevation = 3.dp) {
+                    Text(
+                        "함께 묶을 품목을 눌러 고른 뒤 위의 [묶기]를 누르세요. 같은 플랫폼 품목은 하나만 묶을 수 있어요.",
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(12.dp),
+                    )
+                }
+            } else if (selecting) {
                 Surface(tonalElevation = 3.dp) {
                     Row(
                         Modifier.fillMaxWidth().navigationBarsPadding().padding(8.dp),
@@ -143,10 +159,13 @@ fun StoreDetailScreen(viewModel: StoreDetailViewModel, onBack: () -> Unit) {
                 return@Column
             }
 
-            // 플랫폼별 상태
-            Column(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
-                platformStores.forEach { ps ->
-                    PlatformStatusRow(ps, onMove = { moving = ps.store.id })
+            // 플랫폼별 상태 (접기/펼치기)
+            PlatformSummaryRow(platformStores, platformsExpanded) { platformsExpanded = !platformsExpanded }
+            if (platformsExpanded) {
+                Column(Modifier.padding(horizontal = 12.dp)) {
+                    platformStores.forEach { ps ->
+                        PlatformStatusRow(ps, onMove = { moving = ps.store.id })
+                    }
                 }
             }
 
@@ -202,8 +221,8 @@ fun StoreDetailScreen(viewModel: StoreDetailViewModel, onBack: () -> Unit) {
                         platformStores = platformStores,
                         selected = item.key in selection,
                         modifier = Modifier.combinedClickable(
-                            onClick = { if (selecting) viewModel.toggleSelect(item) else detailKey = item.key },
-                            onLongClick = { viewModel.toggleSelect(item) },
+                            onClick = { viewModel.toggleSelect(item) },
+                            onLongClick = { if (selecting) viewModel.toggleSelect(item) else detailKey = item.key },
                         ),
                     )
                     HorizontalDivider()
@@ -268,6 +287,10 @@ fun StoreDetailScreen(viewModel: StoreDetailViewModel, onBack: () -> Unit) {
                 item = item,
                 platformStores = platformStores,
                 onDetach = { psId -> viewModel.detach(item, psId) },
+                onMerge = {
+                    viewModel.startMerge(item)
+                    detailKey = null
+                },
                 onDismiss = { detailKey = null },
             )
         }
@@ -299,6 +322,43 @@ fun StoreDetailScreen(viewModel: StoreDetailViewModel, onBack: () -> Unit) {
 }
 
 private val timeFormat = SimpleDateFormat("M/d HH:mm", Locale.KOREA)
+
+/** 접었을 때 보이는 한 줄 요약: "플랫폼 3개 · 배민 ✓ 쿠팡 ✓ 땡겨요 !" */
+@Composable
+private fun PlatformSummaryRow(platformStores: List<PlatformStoreStatus>, expanded: Boolean, onToggle: () -> Unit) {
+    val failed = platformStores.count { it.state is LoadState.Failed }
+    val loading = platformStores.count { it.state is LoadState.Loading }
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onToggle).padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                platformStores.joinToString("  ") { ps ->
+                    ps.store.platform.shortName + when (ps.state) {
+                        is LoadState.Failed -> " ✕"
+                        LoadState.Loading -> " …"
+                        else -> " ✓"
+                    }
+                },
+                style = MaterialTheme.typography.labelLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (failed > 0 || loading > 0) {
+                Text(
+                    listOfNotNull(
+                        if (failed > 0) "실패 $failed" else null,
+                        if (loading > 0) "불러오는 중 $loading" else null,
+                    ).joinToString(" · ") + if (failed > 0 && !expanded) " — 눌러서 자세히" else "",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (failed > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        Text(if (expanded) "접기 ▲" else "펼치기 ▼", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+    }
+}
 
 @Composable
 private fun PlatformStatusRow(ps: PlatformStoreStatus, onMove: () -> Unit) {
@@ -450,6 +510,7 @@ private fun ItemDetailDialog(
     item: UnifiedItem,
     platformStores: List<PlatformStoreStatus>,
     onDetach: (Long) -> Unit,
+    onMerge: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val canDetach = item.platformStoreIds.size > 1
@@ -487,15 +548,18 @@ private fun ItemDetailDialog(
                         }
                     }
                 }
-                Text(
-                    "다른 품목과 묶으려면 목록에서 품목을 길게 눌러 고른 뒤 [묶기]를 누르세요.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 8.dp),
-                )
+                if (item.platformStoreIds.size < platformStores.size) {
+                    Text(
+                        "다른 플랫폼에 이름이 다른 같은 품목이 있으면 [다른 품목과 묶기]로 묶어 주세요.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("닫기") } },
+        dismissButton = { TextButton(onClick = onMerge) { Text("다른 품목과 묶기") } },
     )
 }
 

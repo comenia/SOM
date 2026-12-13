@@ -15,5 +15,5 @@ class SomApplication : Application() {
     val storeRepository by lazy { StoreRepository(database) }
     val webSessions by lazy { WebSessionManager(this) }
     val syncService by lazy { SyncService(database, accountRepository, webSessions) }
-    val processService by lazy { ProcessService(database, webSessions, syncService) }
+    val processService by lazy { ProcessService(this, database, webSessions, syncService) }
 }
