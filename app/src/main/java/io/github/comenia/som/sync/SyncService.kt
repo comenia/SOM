@@ -68,9 +68,10 @@ class SyncService(
         val session = sessions.get(accountId)
 
         runCatching { session.load(client.homeUrl) }
+        if (client.renderDelayMs > 0) delay(client.renderDelayMs)
         if (client.isLoggedIn(session)) return true
 
-        if (client.isLoginPage(session.currentUrl)) {
+        if (client.isLoginPage(session)) {
             val password = accounts.decryptPassword(accountId).orEmpty()
             session.evaluate(LoginScripts.fillAndSubmit(account.loginId, password))
             // 로그인 후 이동이 끝날 때까지 잠시 기다린다
@@ -81,7 +82,7 @@ class SyncService(
         // 자동 로그인 결과 확인, 안 되면 사장님이 화면에서 직접 처리할 때까지 기다린다
         val deadline = System.currentTimeMillis() + waitForUserMs
         while (true) {
-            if (!client.isLoginPage(session.currentUrl)) {
+            if (!client.isLoginPage(session)) {
                 // 로그인 후 다른 화면(공지 등)에 있을 수 있으니 첫 화면으로 다시 간다
                 if (session.currentHost != android.net.Uri.parse(client.homeUrl).host) {
                     runCatching { session.load(client.homeUrl) }

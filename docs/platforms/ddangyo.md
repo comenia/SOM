@@ -1,13 +1,15 @@
 # 땡겨요 (땡겨요 사장님 사이트) 연동 분석
 
-확인일: 2026-12-13 (HAR 분석)
+확인일: 2026-12-13 (HAR 분석 + 콘솔 테스트로 검증)
 
 ## 사이트 구조
 
 - `https://boss.ddangyo.com/` 하나의 주소에서 로그인·관리 화면이 모두 열리는 WebSquare 기반 SPA.
   → 주소만으로 로그인 화면인지 알 수 없다. 화면에 비밀번호 입력칸이 보이는지, 또는 `requestBossInfo` 응답으로 판단.
 - 모든 API 는 `POST https://boss.ddangyo.com/o2o/shop/...`, `Content-Type: application/json; charset="UTF-8"`, 쿠키 세션.
-- 페이지가 붙이는 `submissionid` 헤더는 WebSquare 내부 식별자로 보이며 필수인지 확인 필요.
+- 페이지가 붙이는 `submissionid` 헤더는 필요 없다: `Content-Type` 만 붙인 같은 출처 XHR 로
+  조회·품절 해제가 성공함을 확인했다.
+- 이 사이트는 `console.log` 가 꺼져 있다. 콘솔 테스트는 결과를 변수에 담아 확인해야 한다.
 
 ## 로그인
 

@@ -31,7 +31,10 @@ interface PlatformClient {
     val homeUrl: String
 
     /** 지금 페이지가 로그인 화면인지 */
-    fun isLoginPage(url: String): Boolean
+    suspend fun isLoginPage(session: WebSession): Boolean
+
+    /** 페이지 로딩 후 화면이 그려질 때까지 더 기다릴 시간 (스크립트로 화면을 그리는 사이트) */
+    val renderDelayMs: Long get() = 0
 
     /** 현재 웹뷰가 로그인된 상태인지 (사장님 사이트 화면에 있을 때 호출) */
     suspend fun isLoggedIn(session: WebSession): Boolean
@@ -44,6 +47,7 @@ interface PlatformClient {
         fun of(platform: Platform): PlatformClient? = when (platform) {
             Platform.BAEMIN -> BaeminClient
             Platform.COUPANG_EATS -> CoupangEatsClient
+            Platform.DDANGYO -> DdangyoClient
             else -> null
         }
     }

@@ -19,10 +19,11 @@ object CoupangEatsClient : PlatformClient {
     private const val BASE = "https://store.coupangeats.com"
     private val headers = mapOf("X-Requested-With" to "XMLHttpRequest")
 
-    override fun isLoginPage(url: String): Boolean = Uri.parse(url).path.orEmpty().contains("/merchant/login")
+    override suspend fun isLoginPage(session: WebSession): Boolean =
+        Uri.parse(session.currentUrl).path.orEmpty().contains("/merchant/login")
 
     override suspend fun isLoggedIn(session: WebSession): Boolean {
-        if (session.currentHost != "store.coupangeats.com" || isLoginPage(session.currentUrl)) return false
+        if (session.currentHost != "store.coupangeats.com" || isLoginPage(session)) return false
         return try {
             val result = session.request("GET", "$BASE/api/v1/merchant/whoami", headers)
             result.ok && result.body.trimStart().startsWith("{")

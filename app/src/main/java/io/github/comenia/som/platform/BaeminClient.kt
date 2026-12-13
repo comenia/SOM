@@ -18,7 +18,8 @@ object BaeminClient : PlatformClient {
     private const val API = "https://self-api.baemin.com"
     private val headers = mapOf("service-channel" to "SELF_SERVICE_PC")
 
-    override fun isLoginPage(url: String): Boolean = Uri.parse(url).host == "biz-member.baemin.com"
+    override suspend fun isLoginPage(session: WebSession): Boolean =
+        Uri.parse(session.currentUrl).host == "biz-member.baemin.com"
 
     private suspend fun ownerNumber(session: WebSession): String {
         val json = session.request("GET", "$API/v1/session/profile", headers).json("로그인 정보 확인")

@@ -6,7 +6,8 @@ object LoginScripts {
     /**
      * 비밀번호 칸과 그 앞의 아이디 칸을 찾아 값을 넣고 로그인 버튼을 누른다.
      * React 등에서 입력이 인식되도록 값 setter 와 input/change 이벤트를 사용한다.
-     * 결과: "SUBMITTED", "FILLED"(버튼 못 찾음), "NO_FORM"
+     * 비밀번호 칸 뒤에 다른 입력칸(보안문자 등)이 있으면 채우기만 하고 제출하지 않는다.
+     * 결과: "SUBMITTED", "FILLED"(사장님이 나머지 입력 후 직접 로그인), "NO_FORM"
      */
     fun fillAndSubmit(loginId: String, password: String): String = """
         (function(id, pw){
@@ -31,6 +32,10 @@ object LoginScripts {
           if (!idEl) return 'NO_FORM';
           idEl.focus(); setVal(idEl, id);
           pwEl.focus(); setVal(pwEl, pw);
+          var after = texts.filter(function(e){
+            return pwEl.compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING;
+          });
+          if (after.length) { after[0].focus(); return 'FILLED'; }
           var scope = pwEl.form || document;
           var btn = scope.querySelector('button[type=submit], input[type=submit]');
           if (!btn) {
