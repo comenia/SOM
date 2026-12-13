@@ -38,6 +38,7 @@ fun AccountsScreen(
     onBack: () -> Unit,
     onAdd: () -> Unit,
     onEdit: (Long) -> Unit,
+    onConnect: (Long) -> Unit,
 ) {
     val accounts by viewModel.accounts.collectAsStateWithLifecycle()
     var deleting by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -73,6 +74,7 @@ fun AccountsScreen(
                             account = account,
                             onEdit = { onEdit(account.id) },
                             onDelete = { deleting = account.id },
+                            onConnect = { onConnect(account.id) },
                         )
                     }
                 }
@@ -85,7 +87,7 @@ fun AccountsScreen(
         if (account != null) {
             ConfirmDialog(
                 title = "계정 삭제",
-                message = "${account.platform.displayName} 계정 '${account.loginId}'을(를) 삭제할까요?\n저장된 비밀번호도 함께 지워져요.",
+                message = "${account.platform.displayName} 계정 '${account.loginId}'을(를) 삭제할까요?\n저장된 비밀번호와 이 계정에서 불러온 매장·메뉴 정보도 함께 지워져요.",
                 onConfirm = { viewModel.delete(id); deleting = null },
                 onDismiss = { deleting = null },
             )
@@ -94,7 +96,7 @@ fun AccountsScreen(
 }
 
 @Composable
-private fun AccountRow(account: AccountSummary, onEdit: () -> Unit, onDelete: () -> Unit) {
+private fun AccountRow(account: AccountSummary, onEdit: () -> Unit, onDelete: () -> Unit, onConnect: () -> Unit) {
     Card(Modifier.fillMaxWidth()) {
         Row(
             Modifier.padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
@@ -106,6 +108,11 @@ private fun AccountRow(account: AccountSummary, onEdit: () -> Unit, onDelete: ()
                 if (account.alias.isNotEmpty()) {
                     Text(account.alias, style = MaterialTheme.typography.bodySmall)
                 }
+            }
+            if (account.platform.supported) {
+                TextButton(onClick = onConnect) { Text("연결") }
+            } else {
+                Text("준비 중", style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 8.dp))
             }
             TextButton(onClick = onEdit) { Text("수정") }
             TextButton(onClick = onDelete) { Text("삭제") }

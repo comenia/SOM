@@ -1,0 +1,247 @@
+package io.github.comenia.som.sync
+
+import io.github.comenia.som.data.AccountRepository
+import io.github.comenia.som.data.Platform
+import io.github.comenia.som.data.db.AppDatabase
+import io.github.comenia.som.data.db.PlatformItemEntity
+import io.github.comenia.som.data.db.PlatformStoreEntity
+import io.github.comenia.som.data.db.StoreEntity
+import io.github.comenia.som.platform.NotLoggedInException
+import io.github.comenia.som.platform.PlatformClient
+import io.github.comenia.som.util.NameMatcher
+import io.github.comenia.som.web.LoginScripts
+import io.github.comenia.som.web.WebSession
+import io.github.comenia.som.web.WebSessionManager
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
+
+/** 플랫폼 매장 하나의 불러오기 상태 */
+sealed interface LoadState {
+    data object Idle : LoadState
+    data object Loading : LoadState
+    data class Done(val menuCount: Int, val optionCount: Int) : LoadState
+    data class Failed(val message: String, val needsLogin: Boolean) : LoadState
+}
+
+/** 연결(로그인 + 매장 불러오기) 결과 */
+sealed interface ConnectResult {
+    data class Success(val storeCount: Int, val newlyLinked: Int, val createdStores: Int) : ConnectResult
+    data class Failed(val message: String) : ConnectResult
+}
+
+/**
+ * 플랫폼 로그인 확인, 매장 불러오기/연결, 메뉴·옵션 불러오기를 담당한다.
+ * 화면이 바뀌어도 작업이 이어지도록 앱 전체 범위에서 돈다.
+ */
+class SyncService(
+    private val db: AppDatabase,
+    private val accounts: AccountRepository,
+    private val sessions: WebSessionManager,
+) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+
+    /** platform_store.id → 상태 */
+    private val _loadStates = MutableStateFlow<Map<Long, LoadState>>(emptyMap())
+    val loadStates: StateFlow<Map<Long, LoadState>> = _loadStates
+
+    private var launchRefreshDone = false
+
+    suspend fun session(accountId: Long): WebSession = sessions.get(accountId)
+
+    /**
+     * 사장님 사이트 첫 화면을 열고 로그인 상태를 확인한다.
+     * 로그인 화면이면 저장된 아이디/비밀번호로 자동 입력·제출을 시도한다.
+     * @param waitForUserMs 자동 로그인이 안 될 때 사장님이 직접 로그인하기를 기다리는 시간
+     * @return 로그인 성공 여부
+     */
+    suspend fun ensureLoggedIn(accountId: Long, waitForUserMs: Long): Boolean {
+        val account = db.platformAccountDao().get(accountId) ?: return false
+        val client = PlatformClient.of(account.platform) ?: return false
+        val session = sessions.get(accountId)
+
+        runCatching { session.load(client.homeUrl) }
+        if (client.isLoggedIn(session)) return true
+
+        if (client.isLoginPage(session.currentUrl)) {
+            val password = accounts.decryptPassword(accountId).orEmpty()
+            session.evaluate(LoginScripts.fillAndSubmit(account.loginId, password))
+            // 로그인 후 이동이 끝날 때까지 잠시 기다린다
+            delay(3_000)
+            runCatching { session.waitUntilSettled(timeoutMs = 20_000) }
+        }
+
+        // 자동 로그인 결과 확인, 안 되면 사장님이 화면에서 직접 처리할 때까지 기다린다
+        val deadline = System.currentTimeMillis() + waitForUserMs
+        while (true) {
+            if (!client.isLoginPage(session.currentUrl)) {
+                // 로그인 후 다른 화면(공지 등)에 있을 수 있으니 첫 화면으로 다시 간다
+                if (session.currentHost != android.net.Uri.parse(client.homeUrl).host) {
+                    runCatching { session.load(client.homeUrl) }
+                }
+                if (client.isLoggedIn(session)) return true
+            }
+            if (System.currentTimeMillis() >= deadline) return false
+            delay(2_000)
+        }
+    }
+
+    /** 로그인 후 플랫폼 매장 목록을 불러와 저장하고, 통합 매장에 자동 연결한다. */
+    suspend fun connect(accountId: Long, waitForUserMs: Long): ConnectResult =
+        sessions.lock(accountId).withLock {
+            try {
+                if (!ensureLoggedIn(accountId, waitForUserMs)) {
+                    return ConnectResult.Failed("로그인하지 못했어요. 화면에서 직접 로그인해 주세요.")
+                }
+                val account = db.platformAccountDao().get(accountId)
+                    ?: return ConnectResult.Failed("계정을 찾을 수 없어요.")
+                val client = PlatformClient.of(account.platform)
+                    ?: return ConnectResult.Failed("아직 지원하지 않는 플랫폼이에요.")
+                val remote = withRetry { client.fetchStores(sessions.get(accountId)) }
+                saveStores(accountId, account.platform, remote)
+            } catch (e: TimeoutCancellationException) {
+                ConnectResult.Failed("응답이 없어요. 인터넷 연결을 확인해 주세요.")
+            } catch (e: Exception) {
+                ConnectResult.Failed(e.message ?: "알 수 없는 오류")
+            }
+        }
+
+    private suspend fun saveStores(
+        accountId: Long,
+        platform: Platform,
+        remote: List<io.github.comenia.som.platform.RemoteStore>,
+    ): ConnectResult {
+        val dao = db.platformStoreDao()
+        val existing = dao.forAccount(accountId).associateBy { it.externalId }
+        val remoteIds = remote.map { it.externalId }.toSet()
+
+        // 플랫폼에서 사라진 매장 정리
+        val gone = existing.values.filter { it.externalId !in remoteIds }.map { it.id }
+        if (gone.isNotEmpty()) {
+            db.platformItemDao().deleteForPlatformStores(gone)
+            dao.deleteIds(gone)
+        }
+
+        var linked = 0
+        var created = 0
+        for (store in remote) {
+            val old = existing[store.externalId]
+            val id = if (old == null) {
+                dao.insert(
+                    PlatformStoreEntity(
+                        accountId = accountId,
+                        platform = platform,
+                        externalId = store.externalId,
+                        name = store.name,
+                        extra = store.extra,
+                        storeId = null,
+                        itemsLoadedAt = null,
+                    ),
+                )
+            } else {
+                dao.updateInfo(old.id, store.name, store.extra)
+                old.id
+            }
+            if (old?.storeId == null) {
+                // 이름이 비슷한 통합 매장에 연결, 없으면 새로 만든다
+                val stores = db.storeDao().getAll()
+                val match = NameMatcher.best(store.name, stores) { it.name }
+                val storeId = match?.id ?: db.storeDao().insert(
+                    StoreEntity(name = store.name, createdAt = System.currentTimeMillis()),
+                ).also { created++ }
+                dao.link(id, storeId)
+                linked++
+            }
+        }
+        return ConnectResult.Success(remote.size, linked, created)
+    }
+
+    /** 통합 매장에 연결된 모든 플랫폼 매장의 메뉴·옵션을 불러온다 (버튼/앱 실행 시). */
+    fun refreshStore(storeId: Long) {
+        scope.launch {
+            val platformStores = db.platformStoreDao().forStore(storeId)
+            // 플랫폼끼리는 동시에 진행
+            platformStores.forEach { ps -> launch { refreshPlatformStore(ps) } }
+        }
+    }
+
+    /** 앱 실행 후 1회: 모든 연결된 매장을 불러온다. */
+    fun refreshAllOnLaunch() {
+        if (launchRefreshDone) return
+        launchRefreshDone = true
+        scope.launch {
+            val all = db.storeDao().getAll()
+            all.forEach { refreshStore(it.id) }
+        }
+    }
+
+    private suspend fun refreshPlatformStore(ps: PlatformStoreEntity) {
+        val client = PlatformClient.of(ps.platform) ?: return
+        setState(ps.id, LoadState.Loading)
+        val state = sessions.lock(ps.accountId).withLock {
+            try {
+                val session = sessions.get(ps.accountId)
+                if (!client.isLoggedIn(session) && !ensureLoggedIn(ps.accountId, waitForUserMs = 0)) {
+                    throw NotLoggedInException()
+                }
+                val items = withRetry { client.fetchItems(session, ps.externalId, ps.extra) }
+                db.platformItemDao().replace(
+                    ps.id,
+                    items.map {
+                        PlatformItemEntity(
+                            platformStoreId = ps.id,
+                            kind = it.kind,
+                            externalId = it.externalId,
+                            name = it.name,
+                            groupName = it.groupName,
+                            price = it.price,
+                            soldOut = it.soldOut,
+                            hidden = it.hidden,
+                            locked = it.locked,
+                            sortOrder = it.sortOrder,
+                        )
+                    },
+                )
+                db.platformStoreDao().setItemsLoadedAt(ps.id, System.currentTimeMillis())
+                LoadState.Done(
+                    menuCount = items.count { it.kind == io.github.comenia.som.data.ItemKind.MENU },
+                    optionCount = items.count { it.kind == io.github.comenia.som.data.ItemKind.OPTION },
+                )
+            } catch (e: NotLoggedInException) {
+                LoadState.Failed("로그인이 필요해요. 계정 관리에서 '연결'을 눌러 주세요.", needsLogin = true)
+            } catch (e: TimeoutCancellationException) {
+                LoadState.Failed("응답이 없어요. 인터넷 연결을 확인해 주세요.", needsLogin = false)
+            } catch (e: Exception) {
+                LoadState.Failed(e.message ?: "알 수 없는 오류", needsLogin = false)
+            }
+        }
+        setState(ps.id, state)
+    }
+
+    private fun setState(platformStoreId: Long, state: LoadState) {
+        _loadStates.update { it + (platformStoreId to state) }
+    }
+
+    /** 실패하면 3초 뒤 한 번 더 시도한다. 로그인 문제는 다시 시도하지 않는다. */
+    private suspend fun <T> withRetry(block: suspend () -> T): T =
+        try {
+            block()
+        } catch (e: NotLoggedInException) {
+            throw e
+        } catch (e: Exception) {
+            delay(3_000)
+            block()
+        }
+
+    /** 통합 매장 연결 변경 */
+    fun moveToStore(platformStoreId: Long, storeId: Long) {
+        scope.launch { db.platformStoreDao().link(platformStoreId, storeId) }
+    }
+}

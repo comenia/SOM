@@ -4,6 +4,7 @@ import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import io.github.comenia.som.data.ItemKind
 import io.github.comenia.som.data.Platform
 
 /**
@@ -31,4 +32,46 @@ data class StoreEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val name: String,
     @ColumnInfo(name = "created_at") val createdAt: Long,
+)
+
+/** 플랫폼에서 불러온 매장. [storeId] 로 통합 매장에 연결된다 (연결 전에는 null). */
+@Entity(
+    tableName = "platform_store",
+    indices = [
+        Index(value = ["account_id", "external_id"], unique = true),
+        Index(value = ["store_id"]),
+    ],
+)
+data class PlatformStoreEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    @ColumnInfo(name = "account_id") val accountId: Long,
+    val platform: Platform,
+    /** 플랫폼의 매장 ID */
+    @ColumnInfo(name = "external_id") val externalId: String,
+    val name: String,
+    /** 플랫폼별 추가 정보 (배민: 메뉴판 ID) */
+    val extra: String,
+    @ColumnInfo(name = "store_id") val storeId: Long?,
+    @ColumnInfo(name = "items_loaded_at") val itemsLoadedAt: Long?,
+)
+
+/** 플랫폼에서 불러온 메뉴/옵션 하나. 불러올 때마다 통째로 교체된다. */
+@Entity(
+    tableName = "platform_item",
+    indices = [Index(value = ["platform_store_id", "kind", "external_id"], unique = true)],
+)
+data class PlatformItemEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    @ColumnInfo(name = "platform_store_id") val platformStoreId: Long,
+    val kind: ItemKind,
+    @ColumnInfo(name = "external_id") val externalId: String,
+    val name: String,
+    /** 메뉴: 카테고리 이름, 옵션: 옵션 그룹 이름 */
+    @ColumnInfo(name = "group_name") val groupName: String,
+    val price: Int,
+    @ColumnInfo(name = "sold_out") val soldOut: Boolean,
+    val hidden: Boolean,
+    /** 본사 강제 숨김 등으로 사장님이 바꿀 수 없는 항목 */
+    val locked: Boolean,
+    @ColumnInfo(name = "sort_order") val sortOrder: Int,
 )

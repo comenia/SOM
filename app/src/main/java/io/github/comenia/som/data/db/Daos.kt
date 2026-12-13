@@ -3,6 +3,7 @@ package io.github.comenia.som.data.db
 import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.Query
+import androidx.room.Transaction
 import io.github.comenia.som.data.Platform
 import kotlinx.coroutines.flow.Flow
 
@@ -22,8 +23,8 @@ interface PlatformAccountDao {
     @Query("SELECT * FROM platform_account WHERE id = :id")
     suspend fun get(id: Long): PlatformAccountEntity?
 
-    @Query("SELECT COUNT(*) FROM platform_account WHERE platform = :platform AND login_id = :loginId AND id != :exceptId")
-    suspend fun countDuplicates(platform: Platform, loginId: String, exceptId: Long): Int
+    @Query("SELECT COUNT(*) FROM platform_account WHERE platform = :platform AND id != :exceptId")
+    suspend fun countForPlatform(platform: Platform, exceptId: Long): Int
 
     @Insert
     suspend fun insert(entity: PlatformAccountEntity): Long
@@ -43,6 +44,12 @@ interface StoreDao {
     @Query("SELECT * FROM store ORDER BY name COLLATE NOCASE")
     fun observeAll(): Flow<List<StoreEntity>>
 
+    @Query("SELECT * FROM store ORDER BY name COLLATE NOCASE")
+    suspend fun getAll(): List<StoreEntity>
+
+    @Query("SELECT * FROM store WHERE id = :id")
+    fun observe(id: Long): Flow<StoreEntity?>
+
     @Insert
     suspend fun insert(entity: StoreEntity): Long
 
@@ -51,4 +58,68 @@ interface StoreDao {
 
     @Query("DELETE FROM store WHERE id = :id")
     suspend fun delete(id: Long)
+}
+
+@Dao
+interface PlatformStoreDao {
+    @Query("SELECT * FROM platform_store WHERE account_id = :accountId")
+    suspend fun forAccount(accountId: Long): List<PlatformStoreEntity>
+
+    @Query("SELECT * FROM platform_store WHERE store_id = :storeId ORDER BY platform")
+    fun observeForStore(storeId: Long): Flow<List<PlatformStoreEntity>>
+
+    @Query("SELECT * FROM platform_store WHERE store_id = :storeId ORDER BY platform")
+    suspend fun forStore(storeId: Long): List<PlatformStoreEntity>
+
+    @Query("SELECT * FROM platform_store ORDER BY platform, name")
+    fun observeAll(): Flow<List<PlatformStoreEntity>>
+
+    @Insert
+    suspend fun insert(entity: PlatformStoreEntity): Long
+
+    @Query("UPDATE platform_store SET name = :name, extra = :extra WHERE id = :id")
+    suspend fun updateInfo(id: Long, name: String, extra: String)
+
+    @Query("UPDATE platform_store SET store_id = :storeId WHERE id = :id")
+    suspend fun link(id: Long, storeId: Long?)
+
+    @Query("UPDATE platform_store SET items_loaded_at = :time WHERE id = :id")
+    suspend fun setItemsLoadedAt(id: Long, time: Long)
+
+    @Query("UPDATE platform_store SET store_id = NULL WHERE store_id = :storeId")
+    suspend fun unlinkStore(storeId: Long)
+
+    @Query("DELETE FROM platform_store WHERE id IN (:ids)")
+    suspend fun deleteIds(ids: List<Long>)
+
+    @Query("DELETE FROM platform_store WHERE account_id = :accountId")
+    suspend fun deleteForAccount(accountId: Long)
+}
+
+@Dao
+interface PlatformItemDao {
+    @Query(
+        "SELECT * FROM platform_item WHERE platform_store_id IN " +
+            "(SELECT id FROM platform_store WHERE store_id = :storeId)",
+    )
+    fun observeForStore(storeId: Long): Flow<List<PlatformItemEntity>>
+
+    @Insert
+    suspend fun insertAll(items: List<PlatformItemEntity>)
+
+    @Query("DELETE FROM platform_item WHERE platform_store_id = :platformStoreId")
+    suspend fun deleteForPlatformStore(platformStoreId: Long)
+
+    @Query("DELETE FROM platform_item WHERE platform_store_id IN (SELECT id FROM platform_store WHERE account_id = :accountId)")
+    suspend fun deleteForAccount(accountId: Long)
+
+    @Query("DELETE FROM platform_item WHERE platform_store_id IN (:platformStoreIds)")
+    suspend fun deleteForPlatformStores(platformStoreIds: List<Long>)
+
+    /** 한 매장의 항목을 통째로 교체한다. */
+    @Transaction
+    suspend fun replace(platformStoreId: Long, items: List<PlatformItemEntity>) {
+        deleteForPlatformStore(platformStoreId)
+        insertAll(items)
+    }
 }

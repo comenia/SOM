@@ -5,6 +5,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -15,6 +17,10 @@ import io.github.comenia.som.ui.AppViewModels
 import io.github.comenia.som.ui.accounts.AccountEditScreen
 import io.github.comenia.som.ui.accounts.AccountsScreen
 import io.github.comenia.som.ui.accounts.AccountsViewModel
+import io.github.comenia.som.ui.connect.ConnectScreen
+import io.github.comenia.som.ui.connect.ConnectViewModel
+import io.github.comenia.som.ui.storedetail.StoreDetailScreen
+import io.github.comenia.som.ui.storedetail.StoreDetailViewModel
 import io.github.comenia.som.ui.stores.StoresScreen
 import io.github.comenia.som.ui.stores.StoresViewModel
 import io.github.comenia.som.ui.theme.SomTheme
@@ -35,18 +41,26 @@ private object Routes {
     const val STORES = "stores"
     const val ACCOUNTS = "accounts"
     const val ACCOUNT_EDIT = "account_edit/{id}"
+    const val CONNECT = "connect/{id}"
+    const val STORE = "store/{id}"
     const val NEW_ID = -1L
     fun accountEdit(id: Long = NEW_ID) = "account_edit/$id"
+    fun connect(id: Long) = "connect/$id"
+    fun store(id: Long) = "store/$id"
 }
 
 @Composable
 private fun SomNavHost() {
     val navController = rememberNavController()
+    val app = LocalContext.current.applicationContext as SomApplication
+    // 앱 실행 후 1회: 연결된 모든 매장의 메뉴를 불러온다
+    LaunchedEffect(Unit) { app.syncService.refreshAllOnLaunch() }
     NavHost(navController = navController, startDestination = Routes.STORES) {
         composable(Routes.STORES) {
             StoresScreen(
                 viewModel = viewModel<StoresViewModel>(factory = AppViewModels.Factory),
                 onOpenAccounts = { navController.navigate(Routes.ACCOUNTS) },
+                onOpenStore = { navController.navigate(Routes.store(it)) },
             )
         }
         composable(Routes.ACCOUNTS) {
@@ -55,6 +69,22 @@ private fun SomNavHost() {
                 onBack = { navController.popBackStack() },
                 onAdd = { navController.navigate(Routes.accountEdit()) },
                 onEdit = { navController.navigate(Routes.accountEdit(it)) },
+                onConnect = { navController.navigate(Routes.connect(it)) },
+            )
+        }
+        composable(Routes.CONNECT, arguments = listOf(navArgument("id") { type = NavType.LongType })) { entry ->
+            val id = entry.arguments!!.getLong("id")
+            ConnectScreen(
+                viewModel = viewModel<ConnectViewModel>(factory = AppViewModels.connect(id)),
+                title = "플랫폼",
+                onDone = { navController.popBackStack() },
+            )
+        }
+        composable(Routes.STORE, arguments = listOf(navArgument("id") { type = NavType.LongType })) { entry ->
+            val id = entry.arguments!!.getLong("id")
+            StoreDetailScreen(
+                viewModel = viewModel<StoreDetailViewModel>(factory = AppViewModels.storeDetail(id)),
+                onBack = { navController.popBackStack() },
             )
         }
         composable(

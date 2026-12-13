@@ -7,6 +7,8 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.comenia.som.SomApplication
 import io.github.comenia.som.ui.accounts.AccountsViewModel
+import io.github.comenia.som.ui.connect.ConnectViewModel
+import io.github.comenia.som.ui.storedetail.StoreDetailViewModel
 import io.github.comenia.som.ui.stores.StoresViewModel
 
 private fun CreationExtras.app(): SomApplication = this[APPLICATION_KEY] as SomApplication
@@ -15,5 +17,15 @@ object AppViewModels {
     val Factory: ViewModelProvider.Factory = viewModelFactory {
         initializer { StoresViewModel(app().storeRepository) }
         initializer { AccountsViewModel(app().accountRepository) }
+    }
+
+    fun connect(accountId: Long): ViewModelProvider.Factory = viewModelFactory {
+        initializer { ConnectViewModel(app().syncService, accountId) }
+    }
+
+    fun storeDetail(storeId: Long): ViewModelProvider.Factory = viewModelFactory {
+        initializer {
+            StoreDetailViewModel(storeId, app().storeRepository, app().database, app().syncService)
+        }
     }
 }

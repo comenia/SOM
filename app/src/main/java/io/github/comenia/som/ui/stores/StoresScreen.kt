@@ -38,6 +38,7 @@ import io.github.comenia.som.data.db.StoreEntity
 fun StoresScreen(
     viewModel: StoresViewModel,
     onOpenAccounts: () -> Unit,
+    onOpenStore: (Long) -> Unit,
 ) {
     val stores by viewModel.stores.collectAsStateWithLifecycle()
     var showAdd by rememberSaveable { mutableStateOf(false) }
@@ -60,7 +61,7 @@ fun StoresScreen(
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("등록된 매장이 없어요.", style = MaterialTheme.typography.titleMedium)
                     Text(
-                        "오른쪽 아래 '매장 추가'로 매장을 만들어 주세요.",
+                        "계정 관리에서 플랫폼 계정을 '연결'하면 매장이 자동으로 만들어져요.",
                         style = MaterialTheme.typography.bodyMedium,
                     )
                     Text(
@@ -79,6 +80,7 @@ fun StoresScreen(
                 items(stores, key = { it.id }) { store ->
                     StoreRow(
                         store = store,
+                        onOpen = { onOpenStore(store.id) },
                         onRename = { renaming = store.id },
                         onDelete = { deleting = store.id },
                     )
@@ -111,7 +113,7 @@ fun StoresScreen(
         if (store != null) {
             ConfirmDialog(
                 title = "매장 삭제",
-                message = "'${store.name}' 매장을 삭제할까요?",
+                message = "'${store.name}' 매장을 삭제할까요?\n연결된 플랫폼 매장은 연결만 풀려요.",
                 onConfirm = { viewModel.delete(id); deleting = null },
                 onDismiss = { deleting = null },
             )
@@ -120,8 +122,8 @@ fun StoresScreen(
 }
 
 @Composable
-private fun StoreRow(store: StoreEntity, onRename: () -> Unit, onDelete: () -> Unit) {
-    Card(Modifier.fillMaxWidth()) {
+private fun StoreRow(store: StoreEntity, onOpen: () -> Unit, onRename: () -> Unit, onDelete: () -> Unit) {
+    Card(onClick = onOpen, modifier = Modifier.fillMaxWidth()) {
         Row(
             Modifier.padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,

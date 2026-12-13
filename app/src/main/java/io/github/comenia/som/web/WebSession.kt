@@ -1,0 +1,167 @@
+package io.github.comenia.som.web
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.net.Uri
+import android.view.ViewGroup
+import android.webkit.CookieManager
+import android.webkit.JavascriptInterface
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import org.json.JSONObject
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+
+/** 웹뷰 안에서 보낸 요청의 결과. status 0 = 네트워크 오류, -1 = 스크립트 오류 */
+data class HttpResult(val status: Int, val body: String) {
+    val ok: Boolean get() = status in 200..299
+}
+
+class WebRequestException(message: String) : Exception(message)
+
+/**
+ * 플랫폼 계정 하나에 대응하는 웹뷰.
+ *
+ * 사장님 사이트를 실제 브라우저처럼 띄워 두고(로그인 쿠키, 보안 스크립트 유지),
+ * 그 페이지 안에서 XHR 로 사이트 API 를 호출한다.
+ * 모든 WebView 조작은 메인 스레드에서 한다.
+ */
+@SuppressLint("SetJavaScriptEnabled")
+class WebSession(context: Context) {
+
+    val webView: WebView = WebView(context)
+
+    private val pending = ConcurrentHashMap<String, CompletableDeferred<HttpResult>>()
+    @Volatile private var lastPageFinishedAt = 0L
+    @Volatile private var loading = false
+
+    /** 현재 페이지 주소 (메인 스레드에서 갱신) */
+    @Volatile var currentUrl: String = ""
+        private set
+
+    init {
+        webView.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            loadWithOverviewMode = true
+            useWideViewPort = true
+            builtInZoomControls = true
+            displayZoomControls = false
+        }
+        CookieManager.getInstance().apply {
+            setAcceptCookie(true)
+            setAcceptThirdPartyCookies(webView, true)
+        }
+        webView.addJavascriptInterface(Bridge(), BRIDGE_NAME)
+        webView.webViewClient = object : WebViewClient() {
+            override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
+                loading = true
+                currentUrl = url
+            }
+
+            override fun onPageFinished(view: WebView, url: String) {
+                loading = false
+                currentUrl = url
+                lastPageFinishedAt = System.currentTimeMillis()
+            }
+        }
+    }
+
+    private inner class Bridge {
+        @JavascriptInterface
+        fun onResult(id: String, status: Int, body: String) {
+            pending.remove(id)?.complete(HttpResult(status, body))
+        }
+    }
+
+    val currentHost: String get() = Uri.parse(currentUrl).host.orEmpty()
+
+    /**
+     * [url] 을 열고, 리다이렉트까지 끝나 페이지가 잠잠해질 때까지 기다린다.
+     * @return 최종 주소
+     */
+    suspend fun load(url: String, timeoutMs: Long = 45_000): String {
+        withContext(Dispatchers.Main) {
+            lastPageFinishedAt = 0L
+            loading = true
+            webView.loadUrl(url)
+        }
+        waitUntilSettled(timeoutMs)
+        return currentUrl
+    }
+
+    /** 페이지 로딩이 끝나고 [quietMs] 동안 새 이동이 없을 때까지 기다린다. */
+    suspend fun waitUntilSettled(timeoutMs: Long = 45_000, quietMs: Long = 1_500) {
+        withTimeout(timeoutMs) {
+            while (true) {
+                val finished = lastPageFinishedAt
+                if (!loading && finished > 0 && System.currentTimeMillis() - finished >= quietMs) return@withTimeout
+                delay(250)
+            }
+        }
+    }
+
+    /** 페이지에서 스크립트를 실행하고 결과(JSON 문자열)를 돌려받는다. */
+    suspend fun evaluate(script: String): String = withContext(Dispatchers.Main) {
+        val result = CompletableDeferred<String>()
+        webView.evaluateJavascript(script) { result.complete(it ?: "null") }
+        result.await()
+    }
+
+    /**
+     * 현재 페이지 안에서 XHR 요청을 보낸다. 쿠키와 사이트 보안 스크립트가 그대로 적용된다.
+     */
+    suspend fun request(
+        method: String,
+        url: String,
+        headers: Map<String, String> = emptyMap(),
+        body: String? = null,
+        timeoutMs: Long = 30_000,
+    ): HttpResult {
+        val id = UUID.randomUUID().toString()
+        val deferred = CompletableDeferred<HttpResult>()
+        pending[id] = deferred
+        val headerJs = headers.entries.joinToString("") { (k, v) ->
+            "x.setRequestHeader(${q(k)},${q(v)});"
+        }
+        val script = """
+            (function(){
+              var id=${q(id)};
+              try {
+                var x=new XMLHttpRequest();
+                x.open(${q(method)},${q(url)});
+                x.withCredentials=true;
+                x.timeout=${timeoutMs};
+                $headerJs
+                x.onload=function(){$BRIDGE_NAME.onResult(id,x.status,x.responseText||'');};
+                x.onerror=function(){$BRIDGE_NAME.onResult(id,0,'');};
+                x.ontimeout=function(){$BRIDGE_NAME.onResult(id,0,'timeout');};
+                x.send(${if (body == null) "null" else q(body)});
+              } catch(e) { $BRIDGE_NAME.onResult(id,-1,String(e)); }
+            })();
+        """.trimIndent()
+        return try {
+            withContext(Dispatchers.Main) { webView.evaluateJavascript(script, null) }
+            withTimeout(timeoutMs + 5_000) { deferred.await() }
+        } finally {
+            pending.remove(id)
+        }
+    }
+
+    /** 다른 화면에 붙어 있던 웹뷰를 떼어낸다 (같은 웹뷰를 여러 화면에서 재사용). */
+    fun detachFromParent() {
+        (webView.parent as? ViewGroup)?.removeView(webView)
+    }
+
+    companion object {
+        private const val BRIDGE_NAME = "SomBridge"
+
+        /** 자바스크립트 문자열 리터럴로 안전하게 감싼다. */
+        fun q(value: String): String = JSONObject.quote(value)
+    }
+}
