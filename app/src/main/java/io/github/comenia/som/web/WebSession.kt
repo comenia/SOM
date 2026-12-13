@@ -133,16 +133,19 @@ class WebSession(context: Context) {
             (function(){
               var id=${q(id)};
               try {
+                var done=false;
+                function fin(st,b){ if(done) return; done=true; $BRIDGE_NAME.onResult(id,st,b); }
                 var x=new XMLHttpRequest();
-                x.open(${q(method)},${q(url)});
+                // 비동기(true)를 꼭 명시: 배민처럼 open 을 감싼 사이트는 인자를 그대로 넘겨 동기 요청이 돼 버린다.
+                x.open(${q(method)},${q(url)},true);
                 x.withCredentials=true;
-                x.timeout=${timeoutMs};
                 $headerJs
-                x.onload=function(){$BRIDGE_NAME.onResult(id,x.status,x.responseText||'');};
-                x.onerror=function(){$BRIDGE_NAME.onResult(id,0,'');};
-                x.ontimeout=function(){$BRIDGE_NAME.onResult(id,0,'timeout');};
+                x.onload=function(){fin(x.status,x.responseText||'');};
+                x.onerror=function(){fin(0,'');};
+                x.onabort=function(){fin(0,'timeout');};
+                setTimeout(function(){ if(!done){ try{x.abort();}catch(e){} fin(0,'timeout'); } }, ${timeoutMs});
                 x.send(${if (body == null) "null" else q(body)});
-              } catch(e) { $BRIDGE_NAME.onResult(id,-1,String(e)); }
+              } catch(e) { if(!done){ done=true; $BRIDGE_NAME.onResult(id,-1,String(e)); } }
             })();
         """.trimIndent()
         return try {
