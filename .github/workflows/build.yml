@@ -68,7 +68,7 @@ jobs:
           # 빌드가 만든 DB 스키마가 저장소에 커밋된 것과 다르면 내용을 출력하고 실패한다 (마이그레이션 확인용)
           if ! git diff --quiet --exit-code -- app/schemas || [ -n "$(git status --porcelain app/schemas)" ]; then
             for f in $(git status --porcelain app/schemas | awk '{print $2}'); do
-              find "$f" -type f -name '*.json' -exec sh -c 'echo "=== $1"; base64 -w0 "$1"; echo' _ {} \;
+              find "$f" -type f -name '*.json' -exec sh -c 'echo "=== $1"; base64 -w0 "$1"; echo' _ {} +
             done
             echo "::error::app/schemas 가 바뀌었습니다. 새 스키마를 커밋해 주세요."
             exit 1
