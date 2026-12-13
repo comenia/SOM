@@ -45,6 +45,11 @@ jobs:
           mkdir -p out
           cp app/build/outputs/apk/release/*.apk "out/som-${GITHUB_RUN_NUMBER}.apk"
 
+      - name: Show APK signer
+        run: |
+          APKSIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
+          "$APKSIGNER" verify --print-certs out/*.apk | grep -E 'Signer #1 certificate (DN|SHA-256)'
+
       - name: Remove decoded key
         if: always()
         run: rm -f "$RUNNER_TEMP/som-release.jks"
