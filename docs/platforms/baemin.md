@@ -9,7 +9,9 @@
   - 페이지 스크립트가 `XMLHttpRequest`/`fetch`를 monkey-patch 하여 서명 헤더 `x-e-request`를 자동으로 붙인다
     (`/v1/enigma` 응답 기반, 직접 생성 불필요).
   - 반드시 `withCredentials = true` (쿠키 세션 인증).
-  - 반드시 헤더 `service-channel: SELF_SERVICE_PC` — 없으면 403.
+  - 반드시 헤더 `service-channel` — 없으면 403. PC 화면은 `SELF_SERVICE_PC`, 모바일 화면은 `SELF_SERVICE_MOBILE`
+    (페이지 코드: 사장님앱 `CEO_APP`, BM_GO `BM_GO`, 그 외 `SELF_SERVICE_${isMobile ? 'MOBILE' : 'PC'}`).
+    앱은 PC → MOBILE 순으로 시도하고 통한 값을 기억한다.
 - 페이지 밖(네이티브 HTTP 클라이언트)에서 직접 호출하면 서명이 없어 403.
 
 ## 로그인

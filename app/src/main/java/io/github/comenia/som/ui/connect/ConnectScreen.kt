@@ -30,11 +30,12 @@ import io.github.comenia.som.web.WebSession
 @Composable
 fun ConnectScreen(
     viewModel: ConnectViewModel,
-    title: String,
     onDone: () -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val session by viewModel.session.collectAsStateWithLifecycle()
+    val title by viewModel.title.collectAsStateWithLifecycle()
+    val detail by viewModel.detail.collectAsStateWithLifecycle()
 
     Scaffold(
         topBar = {
@@ -52,8 +53,16 @@ fun ConnectScreen(
                         "로그인 중이에요. 자동으로 안 되면 아래 화면에서 직접 로그인해 주세요.\n" +
                             "(본인인증·비밀번호 변경 안내 등이 나오면 직접 처리해 주세요)",
                         style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.padding(12.dp),
+                        modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp),
                     )
+                    if (detail.isNotEmpty()) {
+                        Text(
+                            "진행: $detail",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                        )
+                    }
                 }
                 is ConnectUiState.Done -> ResultPanel(s.result, onRetry = viewModel::start, onDone = onDone)
             }

@@ -39,6 +39,9 @@ interface PlatformClient {
     /** 현재 웹뷰가 로그인된 상태인지 (사장님 사이트 화면에 있을 때 호출) */
     suspend fun isLoggedIn(session: WebSession): Boolean
 
+    /** 마지막 로그인 확인이 실패한 이유 (연결 화면에 진단용으로 표시) */
+    val lastCheckProblem: String? get() = null
+
     suspend fun fetchStores(session: WebSession): List<RemoteStore>
 
     suspend fun fetchItems(session: WebSession, externalStoreId: String, extra: String): List<RemoteItem>

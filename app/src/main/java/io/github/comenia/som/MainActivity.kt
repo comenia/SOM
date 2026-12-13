@@ -76,7 +76,6 @@ private fun SomNavHost() {
             val id = entry.arguments!!.getLong("id")
             ConnectScreen(
                 viewModel = viewModel<ConnectViewModel>(factory = AppViewModels.connect(id)),
-                title = "플랫폼",
                 onDone = { navController.popBackStack() },
             )
         }

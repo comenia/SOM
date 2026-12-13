@@ -54,7 +54,13 @@ class SyncService(
 
     private var launchRefreshDone = false
 
+    /** 연결 중 진행 상황 (연결 화면에 표시) */
+    private val _connectDetail = MutableStateFlow("")
+    val connectDetail: StateFlow<String> = _connectDetail
+
     suspend fun session(accountId: Long): WebSession = sessions.get(accountId)
+
+    suspend fun platformOf(accountId: Long): Platform? = db.platformAccountDao().get(accountId)?.platform
 
     /**
      * 사장님 사이트 첫 화면을 열고 로그인 상태를 확인한다.
@@ -67,11 +73,14 @@ class SyncService(
         val client = PlatformClient.of(account.platform) ?: return false
         val session = sessions.get(accountId)
 
+        _connectDetail.value = "사장님 사이트 여는 중"
         runCatching { session.load(client.homeUrl) }
         if (client.renderDelayMs > 0) delay(client.renderDelayMs)
+        _connectDetail.value = "로그인 상태 확인 중"
         if (client.isLoggedIn(session)) return true
 
         if (client.isLoginPage(session)) {
+            _connectDetail.value = "아이디·비밀번호 자동 입력"
             val password = accounts.decryptPassword(accountId).orEmpty()
             session.evaluate(LoginScripts.fillAndSubmit(account.loginId, password))
             // 로그인 후 이동이 끝날 때까지 잠시 기다린다
@@ -81,13 +90,18 @@ class SyncService(
 
         // 자동 로그인 결과 확인, 안 되면 사장님이 화면에서 직접 처리할 때까지 기다린다
         val deadline = System.currentTimeMillis() + waitForUserMs
+        var tries = 0
         while (true) {
+            tries++
             if (!client.isLoginPage(session)) {
                 // 로그인 후 다른 화면(공지 등)에 있을 수 있으니 첫 화면으로 다시 간다
                 if (session.currentHost != android.net.Uri.parse(client.homeUrl).host) {
                     runCatching { session.load(client.homeUrl) }
                 }
                 if (client.isLoggedIn(session)) return true
+                _connectDetail.value = "로그인 확인 ${tries}회째: ${client.lastCheckProblem ?: "확인 중"}"
+            } else {
+                _connectDetail.value = "로그인 화면에서 기다리는 중"
             }
             if (System.currentTimeMillis() >= deadline) return false
             delay(2_000)
@@ -105,6 +119,7 @@ class SyncService(
                     ?: return ConnectResult.Failed("계정을 찾을 수 없어요.")
                 val client = PlatformClient.of(account.platform)
                     ?: return ConnectResult.Failed("아직 지원하지 않는 플랫폼이에요.")
+                _connectDetail.value = "매장 목록 불러오는 중"
                 val remote = withRetry { client.fetchStores(sessions.get(accountId)) }
                 saveStores(accountId, account.platform, remote)
             } catch (e: TimeoutCancellationException) {

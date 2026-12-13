@@ -10,27 +10,52 @@ import io.github.comenia.som.web.WebSession
  * 배달의민족 (배민셀프서비스). 자세한 분석: docs/platforms/baemin.md
  *
  * self.baemin.com 페이지 안에서 XHR 을 보내면 페이지 스크립트가 서명 헤더(x-e-request)를 붙여 준다.
- * service-channel 헤더는 직접 붙여야 한다.
+ * service-channel 헤더는 직접 붙여야 한다. PC 화면은 SELF_SERVICE_PC, 모바일 화면은 SELF_SERVICE_MOBILE 을
+ * 쓰므로 둘 다 시도해 보고 통하는 값을 기억한다.
  */
 object BaeminClient : PlatformClient {
     override val platform = Platform.BAEMIN
     override val homeUrl = "https://self.baemin.com/"
     private const val API = "https://self-api.baemin.com"
-    private val headers = mapOf("service-channel" to "SELF_SERVICE_PC")
+    private val channels = listOf("SELF_SERVICE_PC", "SELF_SERVICE_MOBILE")
+    @Volatile private var channel = channels.first()
+    private val headers: Map<String, String> get() = mapOf("service-channel" to channel)
+
+    @Volatile private var problem: String? = null
+    override val lastCheckProblem: String? get() = problem
 
     override suspend fun isLoginPage(session: WebSession): Boolean =
         Uri.parse(session.currentUrl).host == "biz-member.baemin.com"
 
+    /** 로그인 정보 확인. 403 이면 다른 service-channel 값으로 한 번 더 시도한다. */
     private suspend fun ownerNumber(session: WebSession): String {
-        val json = session.request("GET", "$API/v1/session/profile", headers).json("로그인 정보 확인")
-        return json.str("shopOwnerNumber").ifEmpty { throw NotLoggedInException() }
+        val order = listOf(channel) + channels.filter { it != channel }
+        var last: io.github.comenia.som.web.HttpResult? = null
+        for (c in order) {
+            val result = session.request("GET", "$API/v1/session/profile", mapOf("service-channel" to c))
+            last = result
+            if (result.ok) {
+                channel = c
+                return result.json("로그인 정보 확인").str("shopOwnerNumber").ifEmpty {
+                    problem = "로그인 정보에 사장님 번호가 없음"
+                    throw NotLoggedInException()
+                }
+            }
+            if (result.status != 403) break
+        }
+        problem = "로그인 정보 확인 응답 ${last?.status} ${last?.body?.take(80).orEmpty()}"
+        return last!!.json("로그인 정보 확인").str("shopOwnerNumber").ifEmpty { throw NotLoggedInException() }
     }
 
     override suspend fun isLoggedIn(session: WebSession): Boolean {
-        if (session.currentHost != "self.baemin.com") return false
+        if (session.currentHost != "self.baemin.com") {
+            problem = "배민셀프서비스 화면이 아님 (${session.currentHost})"
+            return false
+        }
         return try {
-            ownerNumber(session).isNotEmpty()
+            ownerNumber(session).isNotEmpty().also { if (it) problem = null }
         } catch (e: Exception) {
+            if (problem == null) problem = e.message
             false
         }
     }
