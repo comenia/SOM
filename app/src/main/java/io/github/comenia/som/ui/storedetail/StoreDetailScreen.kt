@@ -6,6 +6,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -16,6 +20,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -36,28 +41,26 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import io.github.comenia.som.data.db.PlatformItemEntity
 import io.github.comenia.som.sync.LoadState
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
 /**
- * 매장 화면 (이번 단계): 플랫폼별로 불러온 메뉴/옵션을 확인한다.
- * 플랫폼 간 같은 품목 통합과 품절/숨김 처리는 다음 단계에서 붙는다.
+ * 매장 화면: 여러 플랫폼의 같은 메뉴/옵션을 한 줄로 묶어 보여 주고, 초성 검색과 상태별 필터를 제공한다.
+ * 품절/숨김 처리는 다음 단계에서 붙는다.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun StoreDetailScreen(viewModel: StoreDetailViewModel, onBack: () -> Unit) {
     val ui by viewModel.ui.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableIntStateOf(0) }
-    var selectedPlatformStore by rememberSaveable { mutableStateOf<Long?>(null) }
     var moving by rememberSaveable { mutableStateOf<Long?>(null) }
+    val query by viewModel.query.collectAsStateWithLifecycle()
+    val filter by viewModel.filter.collectAsStateWithLifecycle()
 
     val platformStores = ui.platformStores
-    val currentId = selectedPlatformStore?.takeIf { id -> platformStores.any { it.store.id == id } }
-        ?: platformStores.firstOrNull()?.store?.id
-    val items = (if (tab == 0) ui.menus else ui.options)[currentId].orEmpty()
+    val items = if (tab == 0) ui.menus else ui.options
 
     Scaffold(
         topBar = {
@@ -86,28 +89,38 @@ fun StoreDetailScreen(viewModel: StoreDetailViewModel, onBack: () -> Unit) {
                 }
             }
 
-            // 플랫폼 선택
+            OutlinedTextField(
+                value = query,
+                onValueChange = { viewModel.query.value = it },
+                placeholder = { Text("검색 (초성 가능: ㅇㅁㄹㅋㄴ)") },
+                singleLine = true,
+                trailingIcon = {
+                    if (query.isNotEmpty()) TextButton(onClick = { viewModel.query.value = "" }) { Text("지움") }
+                },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+            )
+
             Row(
-                Modifier.padding(horizontal = 12.dp),
+                Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                platformStores.forEach { ps ->
+                ItemFilter.entries.forEach { f ->
                     FilterChip(
-                        selected = ps.store.id == currentId,
-                        onClick = { selectedPlatformStore = ps.store.id },
-                        label = { Text(ps.store.platform.shortName) },
+                        selected = f == filter,
+                        onClick = { viewModel.filter.value = f },
+                        label = { Text(f.label) },
                     )
                 }
             }
 
             TabRow(selectedTabIndex = tab) {
-                Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("메뉴 ${ui.menus[currentId]?.size ?: 0}") })
-                Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("옵션 ${ui.options[currentId]?.size ?: 0}") })
+                Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text(countLabel("메뉴", ui.menus.size, ui.menuTotal)) })
+                Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text(countLabel("옵션", ui.options.size, ui.optionTotal)) })
             }
 
             LazyColumn(Modifier.fillMaxSize()) {
-                items(items, key = { it.id }) { item ->
-                    ItemRow(item)
+                items(items, key = { it.key }) { item ->
+                    ItemRow(item, platformStores)
                     HorizontalDivider()
                 }
             }
@@ -164,32 +177,54 @@ private fun PlatformStatusRow(ps: PlatformStoreStatus, onMove: () -> Unit) {
     }
 }
 
+private fun countLabel(label: String, shown: Int, total: Int) =
+    if (shown == total) "$label $total" else "$label $shown / $total"
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ItemRow(item: PlatformItemEntity) {
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(item.name, style = MaterialTheme.typography.bodyLarge)
+private fun ItemRow(item: UnifiedItem, platformStores: List<PlatformStoreStatus>) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(item.name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+            if (item.entries.any { it.locked }) Badge("변경불가", Color(0xFF8D6E63))
+        }
+        Text(
+            listOf(item.groupName, if (item.price > 0) "%,d원".format(item.price) else "")
+                .filter { it.isNotEmpty() }.joinToString(" · "),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        // 플랫폼마다 이름이 다르면 함께 보여 준다 (잘못 묶였는지 확인용)
+        val otherNames = item.entries.map { it.name }.distinct().filter { it != item.name }
+        if (otherNames.isNotEmpty()) {
             Text(
-                "${item.groupName} · ${"%,d".format(item.price)}원",
+                "다른 이름: " + otherNames.joinToString(", "),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        if (item.soldOut) Badge("품절", Color(0xFFD32F2F))
-        if (item.hidden) Badge("숨김", Color(0xFF616161))
-        if (!item.soldOut && !item.hidden) Badge("판매중", Color(0xFF2E7D32))
-        if (item.locked) Badge("변경불가", Color(0xFF8D6E63))
+        FlowRow(Modifier.padding(top = 4.dp)) {
+            platformStores.forEach { ps ->
+                val state = item.stateOn(ps.store.id)
+                Badge("${ps.store.platform.shortName} ${state.label}", stateColor(state))
+            }
+        }
     }
+}
+
+private fun stateColor(state: ItemState) = when (state) {
+    ItemState.SOLD_OUT -> Color(0xFFD32F2F)
+    ItemState.PARTLY_SOLD_OUT -> Color(0xFFEF6C00)
+    ItemState.HIDDEN -> Color(0xFF616161)
+    ItemState.ON_SALE -> Color(0xFF2E7D32)
+    ItemState.MISSING -> Color(0xFFBDBDBD)
 }
 
 @Composable
 private fun Badge(text: String, color: Color) {
     Card(
         shape = RoundedCornerShape(6.dp),
-        modifier = Modifier.padding(start = 4.dp),
+        modifier = Modifier.padding(end = 4.dp, bottom = 2.dp),
     ) {
         Text(
             text,
