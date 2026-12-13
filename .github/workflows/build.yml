@@ -47,8 +47,9 @@ jobs:
 
       - name: Show APK signer
         run: |
-          APKSIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
-          "$APKSIGNER" verify --print-certs out/*.apk | grep -E 'Signer #1 certificate (DN|SHA-256)'
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
+          echo "apksigner: $APKSIGNER"
+          "$APKSIGNER" verify --print-certs out/*.apk 2>&1 | grep -E '^Signer #1 certificate (DN|SHA-256)' || "$APKSIGNER" verify --print-certs out/*.apk
 
       - name: Remove decoded key
         if: always()
