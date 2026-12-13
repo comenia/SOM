@@ -339,7 +339,7 @@ private fun StoreCard(
                     val total = counts.maxOfOrNull { it.total } ?: 0
                     if (total > 0) {
                         Text(
-                            "품목 약 $total개" + if (hidden > 0) " · 숨김 최대 $hidden개" else "",
+                            "품목 약 ${total}개" + if (hidden > 0) " · 숨김 최대 ${hidden}개" else "",
                             fontSize = 12.sp,
                             color = SomColors.TextSub,
                         )
