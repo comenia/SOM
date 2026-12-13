@@ -2,6 +2,7 @@ package io.github.comenia.som.data.db
 
 import androidx.room.Dao
 import androidx.room.Insert
+import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import io.github.comenia.som.data.Platform
@@ -122,4 +123,22 @@ interface PlatformItemDao {
         deleteForPlatformStore(platformStoreId)
         insertAll(items)
     }
+}
+
+@Dao
+interface ItemLinkDao {
+    @Query(
+        "SELECT * FROM item_link WHERE platform_store_id IN " +
+            "(SELECT id FROM platform_store WHERE store_id = :storeId)",
+    )
+    fun observeForStore(storeId: Long): Flow<List<ItemLinkEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAll(links: List<ItemLinkEntity>)
+
+    @Query("DELETE FROM item_link WHERE platform_store_id IN (SELECT id FROM platform_store WHERE account_id = :accountId)")
+    suspend fun deleteForAccount(accountId: Long)
+
+    @Query("DELETE FROM item_link WHERE platform_store_id IN (:platformStoreIds)")
+    suspend fun deleteForPlatformStores(platformStoreIds: List<Long>)
 }

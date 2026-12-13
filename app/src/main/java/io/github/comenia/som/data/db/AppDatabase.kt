@@ -52,14 +52,26 @@ val MIGRATION_1_2 = object : Migration(1, 2) {
     }
 }
 
+/** DB 2 → 3: 손으로 정한 품목 묶음 테이블 추가 */
+val MIGRATION_2_3 = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `item_link` (`platform_store_id` INTEGER NOT NULL, " +
+                "`kind` TEXT NOT NULL, `external_id` TEXT NOT NULL, `group_key` TEXT NOT NULL, " +
+                "PRIMARY KEY(`platform_store_id`, `kind`, `external_id`))",
+        )
+    }
+}
+
 @Database(
     entities = [
         PlatformAccountEntity::class,
         StoreEntity::class,
         PlatformStoreEntity::class,
         PlatformItemEntity::class,
+        ItemLinkEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -68,11 +80,12 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun storeDao(): StoreDao
     abstract fun platformStoreDao(): PlatformStoreDao
     abstract fun platformItemDao(): PlatformItemDao
+    abstract fun itemLinkDao(): ItemLinkDao
 
     companion object {
         fun create(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, "som.db")
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .build()
     }
 }

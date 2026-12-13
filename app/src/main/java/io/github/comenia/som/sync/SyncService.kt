@@ -142,6 +142,7 @@ class SyncService(
         val gone = existing.values.filter { it.externalId !in remoteIds }.map { it.id }
         if (gone.isNotEmpty()) {
             db.platformItemDao().deleteForPlatformStores(gone)
+            db.itemLinkDao().deleteForPlatformStores(gone)
             dao.deleteIds(gone)
         }
 

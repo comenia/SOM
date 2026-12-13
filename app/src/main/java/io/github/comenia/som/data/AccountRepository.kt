@@ -59,6 +59,7 @@ class AccountRepository(private val db: AppDatabase) {
     /** 계정과 그 계정에서 불러온 매장·메뉴를 모두 지운다. */
     suspend fun delete(id: Long) = db.withTransaction {
         db.platformItemDao().deleteForAccount(id)
+        db.itemLinkDao().deleteForAccount(id)
         db.platformStoreDao().deleteForAccount(id)
         dao.delete(id)
     }

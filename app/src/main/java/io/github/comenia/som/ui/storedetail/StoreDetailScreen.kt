@@ -2,6 +2,13 @@ package io.github.comenia.som.ui.storedetail
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.activity.compose.BackHandler
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -50,7 +57,7 @@ import java.util.Locale
  * 매장 화면: 여러 플랫폼의 같은 메뉴/옵션을 한 줄로 묶어 보여 주고, 초성 검색과 상태별 필터를 제공한다.
  * 품절/숨김 처리는 다음 단계에서 붙는다.
  */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
 fun StoreDetailScreen(viewModel: StoreDetailViewModel, onBack: () -> Unit) {
     val ui by viewModel.ui.collectAsStateWithLifecycle()
@@ -58,18 +65,40 @@ fun StoreDetailScreen(viewModel: StoreDetailViewModel, onBack: () -> Unit) {
     var moving by rememberSaveable { mutableStateOf<Long?>(null) }
     val query by viewModel.query.collectAsStateWithLifecycle()
     val filter by viewModel.filter.collectAsStateWithLifecycle()
+    val selection by viewModel.selection.collectAsStateWithLifecycle()
+    val message by viewModel.message.collectAsStateWithLifecycle()
+    var detailKey by rememberSaveable { mutableStateOf<String?>(null) }
+    val selecting = selection.isNotEmpty()
+    val snackbar = remember { SnackbarHostState() }
+
+    LaunchedEffect(message) {
+        message?.let {
+            snackbar.showSnackbar(it)
+            viewModel.message.value = null
+        }
+    }
+    BackHandler(enabled = selecting) { viewModel.clearSelection() }
 
     val platformStores = ui.platformStores
     val items = if (tab == 0) ui.menus else ui.options
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(ui.store?.name ?: "", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                navigationIcon = { TextButton(onClick = onBack) { Text("〈") } },
-                actions = { TextButton(onClick = viewModel::refresh) { Text("새로고침") } },
-            )
+            if (selecting) {
+                TopAppBar(
+                    title = { Text("${selection.size}개 선택") },
+                    navigationIcon = { TextButton(onClick = viewModel::clearSelection) { Text("취소") } },
+                    actions = { TextButton(onClick = viewModel::mergeSelected) { Text("묶기") } },
+                )
+            } else {
+                TopAppBar(
+                    title = { Text(ui.store?.name ?: "", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    navigationIcon = { TextButton(onClick = onBack) { Text("〈") } },
+                    actions = { TextButton(onClick = viewModel::refresh) { Text("새로고침") } },
+                )
+            }
         },
+        snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             if (platformStores.isEmpty()) {
@@ -114,16 +143,38 @@ fun StoreDetailScreen(viewModel: StoreDetailViewModel, onBack: () -> Unit) {
             }
 
             TabRow(selectedTabIndex = tab) {
-                Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text(countLabel("메뉴", ui.menus.size, ui.menuTotal)) })
-                Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text(countLabel("옵션", ui.options.size, ui.optionTotal)) })
+                Tab(selected = tab == 0, onClick = { tab = 0; viewModel.clearSelection() }, text = { Text(countLabel("메뉴", ui.menus.size, ui.menuTotal)) })
+                Tab(selected = tab == 1, onClick = { tab = 1; viewModel.clearSelection() }, text = { Text(countLabel("옵션", ui.options.size, ui.optionTotal)) })
             }
 
             LazyColumn(Modifier.fillMaxSize()) {
                 items(items, key = { it.key }) { item ->
-                    ItemRow(item, platformStores)
+                    ItemRow(
+                        item = item,
+                        platformStores = platformStores,
+                        selected = item.key in selection,
+                        modifier = Modifier.combinedClickable(
+                            onClick = { if (selecting) viewModel.toggleSelect(item) else detailKey = item.key },
+                            onLongClick = { viewModel.toggleSelect(item) },
+                        ),
+                    )
                     HorizontalDivider()
                 }
             }
+        }
+    }
+
+    detailKey?.let { key ->
+        val item = (ui.menus + ui.options).firstOrNull { it.key == key }
+        if (item == null) {
+            detailKey = null
+        } else {
+            ItemDetailDialog(
+                item = item,
+                platformStores = platformStores,
+                onDetach = { psId -> viewModel.detach(item, psId) },
+                onDismiss = { detailKey = null },
+            )
         }
     }
 
@@ -182,10 +233,21 @@ private fun countLabel(label: String, shown: Int, total: Int) =
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ItemRow(item: UnifiedItem, platformStores: List<PlatformStoreStatus>) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+private fun ItemRow(
+    item: UnifiedItem,
+    platformStores: List<PlatformStoreStatus>,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val bg = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent
+    Column(modifier.fillMaxWidth().background(bg).padding(horizontal = 16.dp, vertical = 10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(item.name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+            Text(
+                (if (selected) "✓ " else "") + item.name,
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier.weight(1f),
+            )
+            if (item.manual) Badge("직접 묶음", Color(0xFF1565C0))
             if (item.entries.any { it.locked }) Badge("변경불가", Color(0xFF8D6E63))
         }
         Text(
@@ -210,6 +272,61 @@ private fun ItemRow(item: UnifiedItem, platformStores: List<PlatformStoreStatus>
             }
         }
     }
+}
+
+/** 품목을 누르면 나오는 창: 플랫폼별 항목과 [빼기] */
+@Composable
+private fun ItemDetailDialog(
+    item: UnifiedItem,
+    platformStores: List<PlatformStoreStatus>,
+    onDetach: (Long) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val canDetach = item.platformStoreIds.size > 1
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(item.name) },
+        text = {
+            Column {
+                platformStores.forEach { ps ->
+                    val mine = item.entries.filter { it.platformStoreId == ps.store.id }
+                    val state = item.stateOn(ps.store.id)
+                    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                "${ps.store.platform.shortName} · ${state.label}",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = stateColor(state),
+                            )
+                            if (mine.isEmpty()) {
+                                Text("이 플랫폼에는 없어요", style = MaterialTheme.typography.bodySmall)
+                            } else {
+                                val names = mine.map { it.name }.distinct().joinToString(", ")
+                                val groups = mine.map { it.groupName }.filter { it.isNotEmpty() }.distinct().joinToString(", ")
+                                Text(
+                                    names + if (mine.size > 1) " (${mine.size}개)" else "",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                                if (groups.isNotEmpty()) {
+                                    Text(groups, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
+                        if (canDetach && mine.isNotEmpty()) {
+                            TextButton(onClick = { onDetach(ps.store.id) }) { Text("빼기") }
+                        }
+                    }
+                }
+                Text(
+                    "다른 품목과 묶으려면 목록에서 품목을 길게 눌러 고른 뒤 [묶기]를 누르세요.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("닫기") } },
+    )
 }
 
 private fun stateColor(state: ItemState) = when (state) {

@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import io.github.comenia.som.data.ItemKind
 import io.github.comenia.som.data.StoreRepository
 import io.github.comenia.som.data.db.AppDatabase
+import io.github.comenia.som.data.db.ItemLinkEntity
 import io.github.comenia.som.data.db.PlatformItemEntity
 import io.github.comenia.som.data.db.PlatformStoreEntity
 import io.github.comenia.som.data.db.StoreEntity
@@ -18,8 +19,10 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.util.UUID
 
 data class PlatformStoreStatus(val store: PlatformStoreEntity, val state: LoadState)
 
@@ -36,7 +39,11 @@ data class UnifiedItem(
     val groupName: String,
     val price: Int,
     val entries: List<PlatformItemEntity>,
+    /** 손으로 묶은 품목 */
+    val manual: Boolean = false,
 ) {
+    val platformStoreIds: Set<Long> = entries.map { it.platformStoreId }.toSet()
+
     val anySoldOut = entries.any { it.soldOut }
     val anyHidden = entries.any { it.hidden }
     /** 정렬 순서: 품절 → 숨김 → 판매중 */
@@ -70,18 +77,33 @@ data class StoreDetailUi(
 
 private data class Grouped(val menus: List<UnifiedItem>, val options: List<UnifiedItem>)
 
-private fun unify(items: List<PlatformItemEntity>, kind: ItemKind, platformOrder: Map<Long, Int>): List<UnifiedItem> {
+private data class LinkId(val platformStoreId: Long, val kind: ItemKind, val externalId: String)
+
+private fun PlatformItemEntity.linkId() = LinkId(platformStoreId, kind, externalId)
+
+private fun unify(
+    items: List<PlatformItemEntity>,
+    kind: ItemKind,
+    platformOrder: Map<Long, Int>,
+    links: Map<LinkId, String>,
+): List<UnifiedItem> {
     val ofKind = items.filter { it.kind == kind }
         .sortedWith(compareBy({ platformOrder[it.platformStoreId] ?: Int.MAX_VALUE }, { it.sortOrder }))
-    return ItemGrouper.group(ofKind, { it.name }, { it.platformStoreId }).map { list ->
+    // 손으로 정한 묶음이 먼저, 나머지는 자동으로 묶는다
+    val (linked, free) = ofKind.partition { it.linkId() in links }
+    val manualGroups = linked.groupBy { links.getValue(it.linkId()) }.values
+        .map { it to (it.map { e -> e.platformStoreId }.distinct().size > 1) }
+    val autoGroups = ItemGrouper.group(free, { it.name }, { it.platformStoreId }).map { it to false }
+    return (manualGroups + autoGroups).map { (list, manual) ->
         val first = list.first()
         UnifiedItem(
-            key = "${kind.name}:${first.id}",
+            key = "${kind.name}:${first.platformStoreId}:${first.externalId}",
             kind = kind,
             name = first.name,
             groupName = first.groupName,
             price = first.price,
             entries = list,
+            manual = manual,
         )
     }.sortedWith(compareBy({ it.rank }, { platformOrder[it.entries.first().platformStoreId] }, { it.entries.first().sortOrder }))
 }
@@ -98,11 +120,25 @@ class StoreDetailViewModel(
 
     private val platformStoresFlow = db.platformStoreDao().observeForStore(storeId)
 
-    private val grouped = combine(platformStoresFlow, db.platformItemDao().observeForStore(storeId)) { ps, items ->
+    private val linkDao = db.itemLinkDao()
+
+    /** 선택 모드에서 고른 품목의 key */
+    val selection = MutableStateFlow<Set<String>>(emptySet())
+
+    /** 화면 아래에 잠깐 보여 줄 안내 */
+    val message = MutableStateFlow<String?>(null)
+
+    private val grouped: StateFlow<Grouped> = combine(
+        platformStoresFlow,
+        db.platformItemDao().observeForStore(storeId),
+        linkDao.observeForStore(storeId),
+    ) { ps, items, links ->
         // 플랫폼 순서: 배민 → 쿠팡이츠 → 요기요 → 땡겨요 → 네이버
         val order = ps.sortedBy { it.platform.ordinal }.mapIndexed { i, s -> s.id to i }.toMap()
-        Grouped(unify(items, ItemKind.MENU, order), unify(items, ItemKind.OPTION, order))
+        val linkMap = links.associate { LinkId(it.platformStoreId, it.kind, it.externalId) to it.groupKey }
+        Grouped(unify(items, ItemKind.MENU, order, linkMap), unify(items, ItemKind.OPTION, order, linkMap))
     }.flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Grouped(emptyList(), emptyList()))
 
     val ui: StateFlow<StoreDetailUi> = combine(
         combine(stores.observe(storeId), platformStoresFlow, sync.loadStates, stores.observeStores()) { a, b, c, d -> Quad(a, b, c, d) },
@@ -134,7 +170,56 @@ class StoreDetailViewModel(
 
     fun refresh() = sync.refreshStore(storeId)
 
+    fun toggleSelect(item: UnifiedItem) {
+        selection.update { if (item.key in it) it - item.key else it + item.key }
+    }
+
+    fun clearSelection() {
+        selection.value = emptySet()
+    }
+
+    private fun find(keys: Set<String>): List<UnifiedItem> {
+        val g = grouped.value
+        return (g.menus + g.options).filter { it.key in keys }
+    }
+
+    /** 고른 품목들을 한 품목으로 묶는다. 같은 플랫폼 항목이 둘 이상이면 묶지 않는다. */
+    fun mergeSelected() {
+        val chosen = find(selection.value)
+        if (chosen.size < 2) {
+            message.value = "묶을 품목을 2개 이상 골라 주세요."
+            return
+        }
+        val seen = mutableSetOf<Long>()
+        for (item in chosen) {
+            if (item.platformStoreIds.any { it in seen }) {
+                message.value = "같은 플랫폼의 품목은 하나만 묶을 수 있어요."
+                return
+            }
+            seen += item.platformStoreIds
+        }
+        val key = UUID.randomUUID().toString()
+        viewModelScope.launch {
+            linkDao.upsertAll(chosen.flatMap { it.entries }.map { it.toLink(key) })
+            selection.value = emptySet()
+            message.value = "${chosen.size}개를 한 품목으로 묶었어요."
+        }
+    }
+
+    /** 품목에서 한 플랫폼 항목을 뺀다. 뺀 항목은 앞으로 자동으로도 묶이지 않는다. */
+    fun detach(item: UnifiedItem, platformStoreId: Long) {
+        val removed = item.entries.filter { it.platformStoreId == platformStoreId }
+        if (removed.isEmpty() || removed.size == item.entries.size) return
+        viewModelScope.launch {
+            val key = "solo:" + UUID.randomUUID()
+            linkDao.upsertAll(removed.map { it.toLink(key) })
+            message.value = "'${removed.first().name}' 을(를) 따로 떼었어요."
+        }
+    }
+
     fun moveToStore(platformStoreId: Long, targetStoreId: Long) = sync.moveToStore(platformStoreId, targetStoreId)
 }
+
+private fun PlatformItemEntity.toLink(key: String) = ItemLinkEntity(platformStoreId, kind, externalId, key)
 
 private data class Quad<A, B, C, D>(val a: A, val b: B, val c: C, val d: D)

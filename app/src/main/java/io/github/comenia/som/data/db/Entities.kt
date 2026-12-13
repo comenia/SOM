@@ -75,3 +75,19 @@ data class PlatformItemEntity(
     val locked: Boolean,
     @ColumnInfo(name = "sort_order") val sortOrder: Int,
 )
+
+/**
+ * 손으로 정한 품목 묶음. 같은 [groupKey] 를 가진 항목끼리 한 품목이 된다.
+ * 혼자만 [groupKey] 를 가진 항목은 "묶음에서 뺀 것"이라 자동으로도 묶지 않는다.
+ * 항목은 플랫폼 고유번호로 기억하므로 새로고침·이름 변경 후에도 유지된다.
+ */
+@Entity(
+    tableName = "item_link",
+    primaryKeys = ["platform_store_id", "kind", "external_id"],
+)
+data class ItemLinkEntity(
+    @ColumnInfo(name = "platform_store_id") val platformStoreId: Long,
+    val kind: ItemKind,
+    @ColumnInfo(name = "external_id") val externalId: String,
+    @ColumnInfo(name = "group_key") val groupKey: String,
+)
