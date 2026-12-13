@@ -25,7 +25,7 @@ object AppViewModels {
 
     fun storeDetail(storeId: Long): ViewModelProvider.Factory = viewModelFactory {
         initializer {
-            StoreDetailViewModel(storeId, app().storeRepository, app().database, app().syncService)
+            StoreDetailViewModel(storeId, app().storeRepository, app().database, app().syncService, app().processService)
         }
     }
 }

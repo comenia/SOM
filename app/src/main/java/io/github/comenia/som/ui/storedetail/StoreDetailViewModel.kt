@@ -11,6 +11,10 @@ import io.github.comenia.som.data.db.PlatformStoreEntity
 import io.github.comenia.som.data.db.StoreEntity
 import io.github.comenia.som.sync.LoadState
 import io.github.comenia.som.sync.SyncService
+import io.github.comenia.som.sync.ProcessRun
+import io.github.comenia.som.sync.ProcessService
+import io.github.comenia.som.platform.ItemAction
+import kotlinx.coroutines.flow.map
 import io.github.comenia.som.util.Hangul
 import io.github.comenia.som.util.ItemGrouper
 import kotlinx.coroutines.Dispatchers
@@ -113,7 +117,14 @@ class StoreDetailViewModel(
     stores: StoreRepository,
     db: AppDatabase,
     private val sync: SyncService,
+    private val processor: ProcessService,
 ) : ViewModel() {
+
+    /** 이 매장의 처리 진행/결과 */
+    val process: StateFlow<ProcessRun?> = processor.run
+        .map { run -> run?.takeIf { it.storeId == storeId } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
 
     val query = MutableStateFlow("")
     val filter = MutableStateFlow(ItemFilter.ALL)
@@ -205,6 +216,23 @@ class StoreDetailViewModel(
             message.value = "${chosen.size}개를 한 품목으로 묶었어요."
         }
     }
+
+    /** 고른 품목들에 [action] 을 할 때 플랫폼별 항목 수 (확인 창 표시용) */
+    fun planFor(keys: Set<String>): Map<Long, Int> =
+        find(keys).flatMap { it.entries }.groupingBy { it.platformStoreId }.eachCount()
+
+    /** 고른 품목들을 모든 플랫폼에서 처리한다. */
+    fun runAction(action: ItemAction) {
+        val entries = find(selection.value).flatMap { it.entries }
+        if (entries.isEmpty()) return
+        if (processor.isRunning) {
+            message.value = "이전 처리가 아직 진행 중이에요."
+            return
+        }
+        if (processor.start(storeId, action, entries)) selection.value = emptySet()
+    }
+
+    fun dismissProcess() = processor.dismiss()
 
     /** 품목에서 한 플랫폼 항목을 뺀다. 뺀 항목은 앞으로 자동으로도 묶이지 않는다. */
     fun detach(item: UnifiedItem, platformStoreId: Long) {

@@ -6,6 +6,7 @@ import io.github.comenia.som.web.WebRequestException
 import io.github.comenia.som.web.WebSession
 import org.json.JSONArray
 import org.json.JSONObject
+import io.github.comenia.som.data.db.PlatformItemEntity
 
 /**
  * 땡겨요 (사장님 사이트). 자세한 분석: docs/platforms/ddangyo.md
@@ -76,6 +77,20 @@ object DdangyoClient : PlatformClient {
 
     private fun price(text: String): Int = text.filter { it.isDigit() }.toIntOrNull() ?: 0
 
+    private fun optionListBody(storeNo: String) = JSONObject().put(
+        "dma_para",
+        JSONObject()
+            .put("patsto_no", storeNo)
+            .put("optn_grp_id", "")
+            .put("optn_search", "")
+            .put("group_div_cd", 0)
+            .put("optn_grp_nm", "")
+            .put("ncsr_yn", "")
+            .put("min_optn_choice_cnt", "")
+            .put("max_optn_choice_cnt", "")
+            .put("all_optn_choice_cnt", ""),
+    ).toString()
+
     override suspend fun fetchItems(session: WebSession, externalStoreId: String, extra: String): List<RemoteItem> =
         run {
             val items = ArrayList<RemoteItem>()
@@ -110,19 +125,7 @@ object DdangyoClient : PlatformClient {
                 )
             }
 
-            val optionBody = JSONObject().put(
-                "dma_para",
-                JSONObject()
-                    .put("patsto_no", externalStoreId)
-                    .put("optn_grp_id", "")
-                    .put("optn_search", "")
-                    .put("group_div_cd", 0)
-                    .put("optn_grp_nm", "")
-                    .put("ncsr_yn", "")
-                    .put("min_optn_choice_cnt", "")
-                    .put("max_optn_choice_cnt", "")
-                    .put("all_optn_choice_cnt", ""),
-            ).toString()
+            val optionBody = optionListBody(externalStoreId)
             val options = post(session, "me/requestChgSoldOutOpt", optionBody, "옵션 목록").optJSONArray("dlt_menuOption")
                 ?: throw WebRequestException("옵션 목록 형식이 바뀌었어요.")
             val seenOptions = HashSet<String>()
@@ -144,5 +147,66 @@ object DdangyoClient : PlatformClient {
                 )
             }
             items
+        }
+
+    override suspend fun change(
+        session: WebSession,
+        ctx: ChangeContext,
+        item: PlatformItemEntity,
+        action: ItemAction,
+    ): ChangeOutcome {
+        val soldOut = action == ItemAction.SOLD_OUT || action == ItemAction.RESTOCK
+        val flag = if (action == ItemAction.SOLD_OUT || action == ItemAction.HIDE) "1" else "0"
+        val loginId = ctx.extra
+        val req = JSONObject().put("patsto_no", ctx.storeExternalId)
+        val path: String
+        if (item.kind == ItemKind.MENU) {
+            path = "me/requestChgMenuSoldOutUpdateWeb"
+            req.put("menu_id", item.externalId).put("menu_nm", item.name)
+            if (soldOut) {
+                req.put("menu_grp_nm", item.groupName)
+                    .put("sldot_yn", flag).put("hide_yn", "").put("pckg_hide_yn", "").put("sto_hide_yn", "")
+            } else {
+                // 숨김은 배달·포장·매장 세 곳을 같이 바꾼다
+                req.put("sldot_yn", "").put("hide_yn", flag).put("pckg_hide_yn", flag).put("sto_hide_yn", flag)
+            }
+        } else {
+            path = "me/requestChgSoldOutOptUpdate"
+            val option = optionRow(session, ctx, item.externalId)
+                ?: return ChangeOutcome.Rejected("땡겨요에서 이 옵션을 찾을 수 없어요. 새로고침 후 다시 해 주세요.")
+            req.put("optn_grp_id", option.str("optn_grp_id"))
+                .put("optn_grp_nm", option.str("optn_grp_nm"))
+                .put("optn_nm", option.str("optn_nm"))
+                .put("optn_id", item.externalId)
+                .put("sldot_yn", if (soldOut) flag else "")
+                .put("hide_yn", if (soldOut) "" else flag)
+                .put("optn_sell_stat_cd", "")
+        }
+        req.put("fin_chg_id", loginId)
+        post(session, path, JSONObject().put("dma_req", req).toString(), "${action.label} 처리")
+        return ChangeOutcome.Done
+    }
+
+    /** 옵션 변경에 필요한 옵션그룹 정보. 한 번 처리하는 동안 목록을 한 번만 불러온다. */
+    @Suppress("UNCHECKED_CAST")
+    private suspend fun optionRow(session: WebSession, ctx: ChangeContext, optionId: String): JSONObject? {
+        val rows = ctx.cache.getOrPut("options") {
+            val list = post(session, "me/requestChgSoldOutOpt", optionListBody(ctx.storeExternalId), "옵션 목록")
+                .optJSONArray("dlt_menuOption") ?: JSONArray()
+            val map = HashMap<String, JSONObject>()
+            for (i in 0 until list.length()) {
+                val row = list.getJSONObject(i)
+                map.putIfAbsent(row.str("optn_id"), row)
+            }
+            map
+        } as Map<String, JSONObject>
+        return rows[optionId]
+    }
+
+    override fun noteFor(kind: ItemKind, action: ItemAction): String? =
+        if (kind == ItemKind.OPTION && action == ItemAction.SOLD_OUT) {
+            "땡겨요 옵션 품절은 다음날 자동 해제되는지 확인되지 않았어요. 필요하면 직접 해제해 주세요."
+        } else {
+            null
         }
 }

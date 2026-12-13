@@ -105,6 +105,9 @@ interface PlatformItemDao {
     )
     fun observeForStore(storeId: Long): Flow<List<PlatformItemEntity>>
 
+    @Query("SELECT * FROM platform_item WHERE platform_store_id = :platformStoreId")
+    suspend fun forPlatformStore(platformStoreId: Long): List<PlatformItemEntity>
+
     @Insert
     suspend fun insertAll(items: List<PlatformItemEntity>)
 

@@ -199,7 +199,8 @@ class SyncService(
         }
     }
 
-    private suspend fun refreshPlatformStore(ps: PlatformStoreEntity) {
+    /** 플랫폼 매장 하나의 메뉴·옵션을 다시 불러와 저장한다 (처리 후 확인에도 사용). */
+    suspend fun refreshPlatformStore(ps: PlatformStoreEntity): LoadState {
         val client = PlatformClient.of(ps.platform) ?: return
         setState(ps.id, LoadState.Loading)
         val state = sessions.lock(ps.accountId).withLock {
@@ -240,6 +241,7 @@ class SyncService(
             }
         }
         setState(ps.id, state)
+        return state
     }
 
     private fun setState(platformStoreId: Long, state: LoadState) {

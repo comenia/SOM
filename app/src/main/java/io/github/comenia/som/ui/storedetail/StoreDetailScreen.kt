@@ -27,6 +27,16 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Surface
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import io.github.comenia.som.platform.ItemAction
+import io.github.comenia.som.sync.EntryStatus
+import io.github.comenia.som.sync.ProcessRun
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -69,6 +79,9 @@ fun StoreDetailScreen(viewModel: StoreDetailViewModel, onBack: () -> Unit) {
     val message by viewModel.message.collectAsStateWithLifecycle()
     var detailKey by rememberSaveable { mutableStateOf<String?>(null) }
     val selecting = selection.isNotEmpty()
+    val process by viewModel.process.collectAsStateWithLifecycle()
+    var confirmAction by rememberSaveable { mutableStateOf<ItemAction?>(null) }
+    var processHidden by rememberSaveable { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
 
     LaunchedEffect(message) {
@@ -99,6 +112,25 @@ fun StoreDetailScreen(viewModel: StoreDetailViewModel, onBack: () -> Unit) {
             }
         },
         snackbarHost = { SnackbarHost(snackbar) },
+        bottomBar = {
+            if (selecting) {
+                Surface(tonalElevation = 3.dp) {
+                    Row(
+                        Modifier.fillMaxWidth().navigationBarsPadding().padding(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        ItemAction.entries.forEach { action ->
+                            Button(
+                                onClick = { confirmAction = action },
+                                modifier = Modifier.weight(1f),
+                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = actionColor(action)),
+                            ) { Text(action.label, maxLines = 1) }
+                        }
+                    }
+                }
+            }
+        },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             if (platformStores.isEmpty()) {
@@ -115,6 +147,22 @@ fun StoreDetailScreen(viewModel: StoreDetailViewModel, onBack: () -> Unit) {
             Column(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
                 platformStores.forEach { ps ->
                     PlatformStatusRow(ps, onMove = { moving = ps.store.id })
+                }
+            }
+
+            process?.let { run ->
+                if (processHidden || run.finished) {
+                    Surface(
+                        color = if (run.finished && run.failedCount > 0) MaterialTheme.colorScheme.errorContainer
+                        else MaterialTheme.colorScheme.secondaryContainer,
+                        modifier = Modifier.fillMaxWidth().clickable { processHidden = false },
+                    ) {
+                        Text(
+                            processTitle(run) + " · 눌러서 보기",
+                            style = MaterialTheme.typography.labelLarge,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        )
+                    }
                 }
             }
 
@@ -161,6 +209,53 @@ fun StoreDetailScreen(viewModel: StoreDetailViewModel, onBack: () -> Unit) {
                     HorizontalDivider()
                 }
             }
+        }
+    }
+
+    confirmAction?.let { action ->
+        val plan = viewModel.planFor(selection)
+        AlertDialog(
+            onDismissRequest = { confirmAction = null },
+            title = { Text("${action.label} 처리") },
+            text = {
+                Column {
+                    Text("선택한 ${selection.size}개 품목을 ${action.label} 처리할까요?")
+                    Text(
+                        platformStores.filter { (plan[it.store.id] ?: 0) > 0 }
+                            .joinToString(", ") { "${it.store.platform.shortName} ${plan[it.store.id]}건" },
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                    Text(
+                        "플랫폼끼리는 동시에, 한 플랫폼 안에서는 1건씩 1~2초 간격으로 처리해요." +
+                            if (action == ItemAction.SOLD_OUT) "\n품절은 '오늘만 품절'로 처리돼요." else "",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.runAction(action)
+                    confirmAction = null
+                    processHidden = false
+                }) { Text("처리") }
+            },
+            dismissButton = { TextButton(onClick = { confirmAction = null }) { Text("취소") } },
+        )
+    }
+
+    process?.let { run ->
+        if (!processHidden) {
+            ProcessDialog(
+                run = run,
+                onHide = { processHidden = true },
+                onClose = {
+                    viewModel.dismissProcess()
+                    processHidden = false
+                },
+            )
         }
     }
 
@@ -272,6 +367,81 @@ private fun ItemRow(
             }
         }
     }
+}
+
+private fun actionColor(action: ItemAction) = when (action) {
+    ItemAction.SOLD_OUT -> Color(0xFFD32F2F)
+    ItemAction.RESTOCK -> Color(0xFF2E7D32)
+    ItemAction.HIDE -> Color(0xFF616161)
+    ItemAction.SHOW -> Color(0xFF1565C0)
+}
+
+private fun processTitle(run: ProcessRun): String = when {
+    !run.finished && run.verifying -> "${run.action.label} 처리 확인 중 (${run.finishedCount}/${run.entries.size})"
+    !run.finished -> "${run.action.label} 처리 중 (${run.finishedCount}/${run.entries.size})"
+    else -> "${run.action.label} 처리 끝: 완료 ${run.doneCount}, 건너뜀 ${run.skippedCount}, 실패 ${run.failedCount}"
+}
+
+/** 처리 진행/결과 창. 실패 → 처리 중 → 대기 → 완료 → 건너뜀 순으로 보여 준다. */
+@Composable
+private fun ProcessDialog(run: ProcessRun, onHide: () -> Unit, onClose: () -> Unit) {
+    val order = listOf(EntryStatus.FAILED, EntryStatus.RUNNING, EntryStatus.WAITING, EntryStatus.DONE, EntryStatus.SKIPPED)
+    val sorted = run.entries.sortedBy { order.indexOf(it.status) }
+    val notes = run.entries.filter { it.status == EntryStatus.DONE }.mapNotNull { it.note }.distinct()
+    AlertDialog(
+        onDismissRequest = { if (run.finished) onClose() else onHide() },
+        title = { Text(processTitle(run), style = MaterialTheme.typography.titleMedium) },
+        text = {
+            Column {
+                if (!run.finished) {
+                    LinearProgressIndicator(
+                        progress = { if (run.entries.isEmpty()) 0f else run.finishedCount.toFloat() / run.entries.size },
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                    )
+                }
+                notes.forEach { note ->
+                    Text(
+                        "⚠ $note",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color(0xFFEF6C00),
+                        modifier = Modifier.padding(bottom = 6.dp),
+                    )
+                }
+                LazyColumn(Modifier.heightIn(max = 400.dp)) {
+                    items(sorted, key = { it.key }) { e ->
+                        Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    "${e.platform.shortName} · ${e.name}",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Text(
+                                    e.status.label,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = when (e.status) {
+                                        EntryStatus.FAILED -> MaterialTheme.colorScheme.error
+                                        EntryStatus.DONE -> Color(0xFF2E7D32)
+                                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                )
+                            }
+                            e.message?.let {
+                                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            if (run.finished) {
+                TextButton(onClick = onClose) { Text("확인") }
+            } else {
+                TextButton(onClick = onHide) { Text("숨기기 (계속 진행)") }
+            }
+        },
+    )
 }
 
 /** 품목을 누르면 나오는 창: 플랫폼별 항목과 [빼기] */

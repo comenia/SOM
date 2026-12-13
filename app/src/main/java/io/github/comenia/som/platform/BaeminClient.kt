@@ -149,4 +149,37 @@ object BaeminClient : PlatformClient {
         }
         return items
     }
+
+    override suspend fun change(
+        session: WebSession,
+        ctx: ChangeContext,
+        item: PlatformItemEntity,
+        action: ItemAction,
+    ): ChangeOutcome {
+        val target = if (item.kind == ItemKind.MENU) "menus" else "options"
+        val op = when (action) {
+            ItemAction.SOLD_OUT -> "soldout-on"
+            ItemAction.RESTOCK -> "soldout-off"
+            ItemAction.HIDE -> "display-off"
+            ItemAction.SHOW -> "display-on"
+        }
+        // 옵션 품절은 재입고 날짜(다음날)를 줘야 "오늘만 품절"이 된다. 메뉴는 자동으로 다음날 10시 해제.
+        val query = if (item.kind == ItemKind.OPTION && action == ItemAction.SOLD_OUT) {
+            "?restockedAt=" + LocalDate.now(ZoneId.of("Asia/Seoul")).plusDays(1)
+        } else {
+            ""
+        }
+        val id = item.externalId.toLongOrNull()?.toString() ?: JSONObject.quote(item.externalId)
+        val url = "$API/v1/menu-sys/smartmenu/v3/shops/${ctx.storeExternalId}/$target/$op$query"
+        val json = session.request("PUT", url, headers + ("Content-Type" to "application/json"), "[$id]")
+            .json("${action.label} 처리")
+        val data = json.optJSONObject("data") ?: throw WebRequestException("${action.label} 처리 응답 형식이 바뀌었어요.")
+        data.optJSONArray("fail")?.takeIf { it.length() > 0 }?.let { fail ->
+            val first = fail.optJSONObject(0)
+            val reason = first?.str("reasonMessage")?.ifEmpty { first.str("reason") }.orEmpty()
+            return ChangeOutcome.Rejected(reason.ifEmpty { "배민이 처리를 거절했어요." })
+        }
+        if ((data.optJSONArray("ignore")?.length() ?: 0) > 0) return ChangeOutcome.Skipped("이미 처리되어 있음")
+        return ChangeOutcome.Done
+    }
 }

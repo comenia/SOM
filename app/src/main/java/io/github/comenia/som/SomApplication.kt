@@ -4,6 +4,7 @@ import android.app.Application
 import io.github.comenia.som.data.AccountRepository
 import io.github.comenia.som.data.StoreRepository
 import io.github.comenia.som.data.db.AppDatabase
+import io.github.comenia.som.sync.ProcessService
 import io.github.comenia.som.sync.SyncService
 import io.github.comenia.som.web.WebSessionManager
 
@@ -14,4 +15,5 @@ class SomApplication : Application() {
     val storeRepository by lazy { StoreRepository(database) }
     val webSessions by lazy { WebSessionManager(this) }
     val syncService by lazy { SyncService(database, accountRepository, webSessions) }
+    val processService by lazy { ProcessService(database, webSessions, syncService) }
 }

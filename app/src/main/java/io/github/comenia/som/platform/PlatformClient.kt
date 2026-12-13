@@ -2,6 +2,7 @@ package io.github.comenia.som.platform
 
 import io.github.comenia.som.data.ItemKind
 import io.github.comenia.som.data.Platform
+import io.github.comenia.som.data.db.PlatformItemEntity
 import io.github.comenia.som.web.HttpResult
 import io.github.comenia.som.web.WebRequestException
 import io.github.comenia.som.web.WebSession
@@ -22,6 +23,36 @@ data class RemoteItem(
 )
 
 class NotLoggedInException : Exception("로그인이 필요해요.")
+
+/** 품목에 할 일 */
+enum class ItemAction(val label: String) {
+    SOLD_OUT("품절"), RESTOCK("품절해제"), HIDE("숨김"), SHOW("숨김해제");
+
+    /** 처리 후 기대하는 상태인지 */
+    fun isReflected(soldOut: Boolean, hidden: Boolean): Boolean = when (this) {
+        SOLD_OUT -> soldOut
+        RESTOCK -> !soldOut
+        HIDE -> hidden
+        SHOW -> !hidden
+    }
+}
+
+/** 항목 하나를 바꾼 결과 */
+sealed interface ChangeOutcome {
+    /** 처리함 */
+    data object Done : ChangeOutcome
+
+    /** 할 필요가 없어 건너뜀 (이미 그 상태 등) */
+    data class Skipped(val reason: String) : ChangeOutcome
+
+    /** 플랫폼이 거절함 (다시 시도해도 같은 결과라 재시도하지 않음) */
+    data class Rejected(val reason: String) : ChangeOutcome
+}
+
+/** 한 번의 처리 동안 플랫폼 매장 하나에서 같이 쓰는 정보 (조회 결과 캐시 등) */
+class ChangeContext(val storeExternalId: String, val extra: String) {
+    val cache = HashMap<String, Any>()
+}
 
 /** 플랫폼별 사장님 사이트 연동. */
 interface PlatformClient {
@@ -45,6 +76,15 @@ interface PlatformClient {
     suspend fun fetchStores(session: WebSession): List<RemoteStore>
 
     suspend fun fetchItems(session: WebSession, externalStoreId: String, extra: String): List<RemoteItem>
+
+    /**
+     * 항목 하나의 상태를 바꾼다. 통신 오류는 예외로 던진다 (3초 뒤 한 번 다시 시도함).
+     * 이미 그 상태인지는 호출 전에 확인하므로, 여기서는 플랫폼마다 다른 사정만 처리한다.
+     */
+    suspend fun change(session: WebSession, ctx: ChangeContext, item: PlatformItemEntity, action: ItemAction): ChangeOutcome
+
+    /** 처리 후 사장님에게 알려 줄 말 (예: 오늘만 품절이 안 되는 플랫폼의 "수동 해제 필요") */
+    fun noteFor(kind: ItemKind, action: ItemAction): String? = null
 
     companion object {
         fun of(platform: Platform): PlatformClient? = when (platform) {

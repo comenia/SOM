@@ -5,7 +5,9 @@ import io.github.comenia.som.data.ItemKind
 import io.github.comenia.som.data.Platform
 import io.github.comenia.som.web.WebRequestException
 import io.github.comenia.som.web.WebSession
+import org.json.JSONArray
 import org.json.JSONObject
+import io.github.comenia.som.data.db.PlatformItemEntity
 
 /**
  * 쿠팡이츠 (사장님 포털). 자세한 분석: docs/platforms/coupangeats.md
@@ -105,5 +107,38 @@ object CoupangEatsClient : PlatformClient {
             }
         }
         return items
+    }
+
+    override suspend fun change(
+        session: WebSession,
+        ctx: ChangeContext,
+        item: PlatformItemEntity,
+        action: ItemAction,
+    ): ChangeOutcome {
+        // 쿠팡은 품절과 숨김이 하나의 상태값이라, 다른 상태를 건드리지 않도록 조심한다.
+        val status = when (action) {
+            ItemAction.SOLD_OUT -> {
+                if (item.hidden) return ChangeOutcome.Skipped("숨김 상태라 품절 처리 안 함 (쿠팡은 숨김과 품절을 같이 못 함)")
+                "SOLD_OUT_TODAY"
+            }
+            ItemAction.RESTOCK -> "ON_SALE"
+            ItemAction.HIDE -> "NOT_EXPOSE"
+            ItemAction.SHOW -> "ON_SALE"
+        }
+        val (path, idKey) = if (item.kind == ItemKind.MENU) "dishes" to "dishId" else "option-items" to "optionItemId"
+        val id: Any = item.externalId.toLongOrNull() ?: item.externalId
+        val body = JSONArray().put(JSONObject().put(idKey, id).put("displayStatus", status)).toString()
+        val json = session.request(
+            "POST",
+            "$BASE/api/v1/merchant/web/catalog/stores/${ctx.storeExternalId}/$path/update-status",
+            headers + ("Content-Type" to "application/json"),
+            body,
+        ).json("${action.label} 처리")
+        if (json.str("code") != "SUCCESS") {
+            val error = json.optJSONObject("error")
+            val reason = error?.str("message")?.ifEmpty { null } ?: json.str("error").ifEmpty { json.str("code") }
+            return ChangeOutcome.Rejected(reason.ifEmpty { "쿠팡이츠가 처리를 거절했어요." })
+        }
+        return ChangeOutcome.Done
     }
 }
