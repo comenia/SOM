@@ -1,64 +1,86 @@
 package io.github.comenia.som.ui.storedetail
 
+import android.app.Activity
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.activity.compose.BackHandler
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.remember
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.Surface
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
-import io.github.comenia.som.platform.ItemAction
-import io.github.comenia.som.sync.EntryStatus
-import io.github.comenia.som.sync.ProcessRun
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.comenia.som.platform.ItemAction
+import io.github.comenia.som.sync.EntryStatus
 import io.github.comenia.som.sync.LoadState
+import io.github.comenia.som.sync.ProcessRun
+import io.github.comenia.som.ui.theme.SomColors
+import io.github.comenia.som.ui.theme.SomIcons
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -67,7 +89,7 @@ import java.util.Locale
  * 매장 화면: 여러 플랫폼의 같은 메뉴/옵션을 한 줄로 묶어 보여 주고, 초성 검색과 상태별 필터를 제공한다.
  * 품목을 짧게 누르면 처리(품절/숨김) 선택, 길게 누르면 묶음 정보(빼기/다른 품목과 묶기)가 나온다.
  */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun StoreDetailScreen(viewModel: StoreDetailViewModel, onBack: () -> Unit) {
     val ui by viewModel.ui.collectAsStateWithLifecycle()
@@ -94,57 +116,46 @@ fun StoreDetailScreen(viewModel: StoreDetailViewModel, onBack: () -> Unit) {
         }
     }
     BackHandler(enabled = selecting) { viewModel.clearSelection() }
+    LightStatusBarIcons()
 
     val platformStores = ui.platformStores
     val items = if (tab == 0) ui.menus else ui.options
+    val counts = if (tab == 0) ui.menuCounts else ui.optionCounts
 
     Scaffold(
+        containerColor = SomColors.Background,
         topBar = {
-            if (merging) {
-                TopAppBar(
-                    title = { Text("묶을 품목 선택 (${selection.size}개)") },
-                    navigationIcon = { TextButton(onClick = viewModel::clearSelection) { Text("취소") } },
-                    actions = { TextButton(onClick = viewModel::mergeSelected) { Text("묶기") } },
-                )
-            } else if (selecting) {
-                TopAppBar(
-                    title = { Text("${selection.size}개 선택") },
-                    navigationIcon = { TextButton(onClick = viewModel::clearSelection) { Text("취소") } },
-                )
-            } else {
-                TopAppBar(
-                    title = { Text(ui.store?.name ?: "", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    navigationIcon = { TextButton(onClick = onBack) { Text("〈") } },
-                    actions = { TextButton(onClick = viewModel::refresh) { Text("새로고침") } },
-                )
+            when {
+                merging -> TopBar(color = SomColors.Blue, title = "묶을 품목 선택 (${selection.size}개)") {
+                    TopIcon(SomIcons.Close, "선택 취소", viewModel::clearSelection)
+                    Spacer(Modifier.weight(1f))
+                    TopPillButton("묶기", viewModel::mergeSelected)
+                }
+                selecting -> TopBar(color = SomColors.Blue, title = "${selection.size}개 선택") {
+                    TopIcon(SomIcons.Close, "선택 취소", viewModel::clearSelection)
+                    Spacer(Modifier.weight(1f))
+                    TopPillButton("전체 선택") { viewModel.selectAll(items) }
+                }
+                else -> TopBar(color = SomColors.Navy, title = ui.store?.name ?: "") {
+                    TopIcon(SomIcons.Back, "뒤로", onBack)
+                    Spacer(Modifier.weight(1f))
+                    TopIcon(SomIcons.Refresh, "새로고침", viewModel::refresh)
+                }
             }
         },
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
             if (merging) {
-                Surface(tonalElevation = 3.dp) {
+                Surface(color = Color.White, shadowElevation = 8.dp) {
                     Text(
                         "함께 묶을 품목을 눌러 고른 뒤 위의 [묶기]를 누르세요. 같은 플랫폼 품목은 하나만 묶을 수 있어요.",
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(12.dp),
+                        fontSize = 13.sp,
+                        color = SomColors.TextSub,
+                        modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp),
                     )
                 }
             } else if (selecting) {
-                Surface(tonalElevation = 3.dp) {
-                    Row(
-                        Modifier.fillMaxWidth().navigationBarsPadding().padding(8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        ItemAction.entries.forEach { action ->
-                            Button(
-                                onClick = { confirmAction = action },
-                                modifier = Modifier.weight(1f),
-                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = actionColor(action)),
-                            ) { Text(action.label, maxLines = 1) }
-                        }
-                    }
-                }
+                ActionBar(onAction = { confirmAction = it })
             }
         },
     ) { padding ->
@@ -153,79 +164,104 @@ fun StoreDetailScreen(viewModel: StoreDetailViewModel, onBack: () -> Unit) {
                 Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
                     Text(
                         "연결된 플랫폼 매장이 없어요.\n계정 관리에서 플랫폼 계정의 '연결'을 눌러 주세요.",
-                        style = MaterialTheme.typography.bodyMedium,
+                        fontSize = 15.sp,
+                        color = SomColors.TextSub,
+                        textAlign = TextAlign.Center,
                     )
                 }
                 return@Column
             }
 
-            // 플랫폼별 상태 (접기/펼치기)
-            PlatformSummaryRow(platformStores, platformsExpanded) { platformsExpanded = !platformsExpanded }
+            // 플랫폼 요약 (접기/펼치기)
+            PlatformSummary(platformStores, platformsExpanded) { platformsExpanded = !platformsExpanded }
             if (platformsExpanded) {
-                Column(Modifier.padding(horizontal = 12.dp)) {
-                    platformStores.forEach { ps ->
-                        PlatformStatusRow(ps, onMove = { moving = ps.store.id })
-                    }
+                Column(
+                    Modifier.fillMaxWidth().background(Color.White).padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+                ) {
+                    platformStores.forEach { ps -> PlatformDetailRow(ps, onMove = { moving = ps.store.id }) }
                 }
+                HorizontalDivider(color = SomColors.Line)
             }
 
             process?.let { run ->
                 if (processHidden || run.finished) {
                     Surface(
-                        color = if (run.finished && run.failedCount > 0) MaterialTheme.colorScheme.errorContainer
-                        else MaterialTheme.colorScheme.secondaryContainer,
+                        color = if (run.finished && run.failedCount > 0) SomColors.SoldOutBg else SomColors.BlueSoft,
                         modifier = Modifier.fillMaxWidth().clickable { processHidden = false },
                     ) {
                         Text(
                             processTitle(run) + " · 눌러서 보기",
-                            style = MaterialTheme.typography.labelLarge,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = if (run.finished && run.failedCount > 0) SomColors.SoldOutText else SomColors.Blue,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
                         )
                     }
                 }
             }
 
-            OutlinedTextField(
-                value = query,
-                onValueChange = { viewModel.query.value = it },
-                placeholder = { Text("검색 (초성 가능: ㅇㅁㄹㅋㄴ)") },
-                singleLine = true,
-                trailingIcon = {
-                    if (query.isNotEmpty()) TextButton(onClick = { viewModel.query.value = "" }) { Text("지움") }
-                },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-            )
-
-            Row(
-                Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            Column(
+                Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                ItemFilter.entries.forEach { f ->
-                    FilterChip(
-                        selected = f == filter,
-                        onClick = { viewModel.filter.value = f },
-                        label = { Text(f.label) },
-                    )
+                SearchField(query, onChange = { viewModel.query.value = it })
+                Segmented(
+                    labels = listOf("메뉴 ${ui.menuTotal}", "옵션 ${ui.optionTotal}"),
+                    selected = tab,
+                    onSelect = {
+                        tab = it
+                        viewModel.clearSelection()
+                    },
+                )
+                Row(
+                    Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ItemFilter.entries.forEach { f ->
+                        val label = when (f) {
+                            ItemFilter.SOLD_OUT, ItemFilter.HIDDEN, ItemFilter.PARTIAL -> "${f.label} ${counts[f] ?: 0}"
+                            else -> f.label
+                        }
+                        FilterPill(label, selected = f == filter) { viewModel.filter.value = f }
+                    }
                 }
             }
 
-            TabRow(selectedTabIndex = tab) {
-                Tab(selected = tab == 0, onClick = { tab = 0; viewModel.clearSelection() }, text = { Text(countLabel("메뉴", ui.menus.size, ui.menuTotal)) })
-                Tab(selected = tab == 1, onClick = { tab = 1; viewModel.clearSelection() }, text = { Text(countLabel("옵션", ui.options.size, ui.optionTotal)) })
-            }
-
-            LazyColumn(Modifier.fillMaxSize()) {
+            LazyColumn(
+                Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (items.isEmpty()) {
+                    item {
+                        Text(
+                            if (query.isNotBlank()) "'$query' 검색 결과가 없어요." else "해당하는 품목이 없어요.",
+                            fontSize = 14.sp,
+                            color = SomColors.TextSub,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp),
+                        )
+                    }
+                }
                 items(items, key = { it.key }) { item ->
-                    ItemRow(
+                    ItemCard(
                         item = item,
                         platformStores = platformStores,
                         selected = item.key in selection,
-                        modifier = Modifier.combinedClickable(
-                            onClick = { viewModel.toggleSelect(item) },
-                            onLongClick = { if (selecting) viewModel.toggleSelect(item) else detailKey = item.key },
-                        ),
+                        onClick = { viewModel.toggleSelect(item) },
+                        onLongClick = { if (selecting) viewModel.toggleSelect(item) else detailKey = item.key },
                     )
-                    HorizontalDivider()
+                }
+                if (items.isNotEmpty() && !selecting) {
+                    item {
+                        Text(
+                            "품목을 길게 누르면 묶기 / 빼기",
+                            fontSize = 12.sp,
+                            color = SomColors.TextSub,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                        )
+                    }
                 }
             }
         }
@@ -235,39 +271,47 @@ fun StoreDetailScreen(viewModel: StoreDetailViewModel, onBack: () -> Unit) {
         val plan = viewModel.planFor(selection)
         AlertDialog(
             onDismissRequest = { confirmAction = null },
-            title = { Text("${action.label} 처리") },
+            containerColor = Color.White,
+            title = { Text("${action.label} 처리", fontWeight = FontWeight.Bold) },
             text = {
-                Column {
-                    Text("선택한 ${selection.size}개 품목을 ${action.label} 처리할까요?")
-                    Text(
-                        platformStores.filter { (plan[it.store.id] ?: 0) > 0 }
-                            .joinToString(", ") { "${it.store.platform.shortName} ${plan[it.store.id]}건" },
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.padding(top = 8.dp),
-                    )
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("선택한 ${selection.size}개 품목을 ${action.label} 처리할까요?", fontSize = 16.sp)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        platformStores.filter { (plan[it.store.id] ?: 0) > 0 }.forEach {
+                            Pill("${it.store.platform.shortName} ${plan[it.store.id]}건", SomColors.HiddenBg, SomColors.Hidden, SomColors.Border)
+                        }
+                    }
                     Text(
                         "플랫폼끼리는 동시에, 한 플랫폼 안에서는 1건씩 1~2초 간격으로 처리해요." +
                             if (action == ItemAction.SOLD_OUT) "\n품절은 '오늘만 품절'로 처리돼요." else "",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 8.dp),
+                        fontSize = 13.sp,
+                        color = SomColors.TextSub,
                     )
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
-                    viewModel.runAction(action)
-                    confirmAction = null
-                    processHidden = false
-                }) { Text("처리") }
+                Button(
+                    onClick = {
+                        viewModel.runAction(action)
+                        confirmAction = null
+                        processHidden = false
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = actionStyle(action).bg, contentColor = actionStyle(action).fg),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) { Text("${action.label} 처리", fontWeight = FontWeight.Bold) }
             },
-            dismissButton = { TextButton(onClick = { confirmAction = null }) { Text("취소") } },
+            dismissButton = {
+                TextButton(onClick = { confirmAction = null }, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text("취소", color = SomColors.TextSub)
+                }
+            },
         )
     }
 
     process?.let { run ->
         if (!processHidden) {
-            ProcessDialog(
+            ProcessSheet(
                 run = run,
                 onHide = { processHidden = true },
                 onClose = {
@@ -299,19 +343,21 @@ fun StoreDetailScreen(viewModel: StoreDetailViewModel, onBack: () -> Unit) {
     moving?.let { psId ->
         AlertDialog(
             onDismissRequest = { moving = null },
-            title = { Text("연결할 매장 선택") },
+            containerColor = Color.White,
+            title = { Text("연결할 매장 선택", fontWeight = FontWeight.Bold) },
             text = {
                 Column {
                     ui.allStores.forEach { store ->
                         Text(
                             store.name + if (store.id == ui.store?.id) " (현재)" else "",
+                            fontSize = 16.sp,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable {
                                     viewModel.moveToStore(psId, store.id)
                                     moving = null
                                 }
-                                .padding(vertical = 12.dp),
+                                .padding(vertical = 14.dp),
                         )
                     }
                 }
@@ -321,120 +367,360 @@ fun StoreDetailScreen(viewModel: StoreDetailViewModel, onBack: () -> Unit) {
     }
 }
 
-private val timeFormat = SimpleDateFormat("M/d HH:mm", Locale.KOREA)
-
-/** 접었을 때 보이는 한 줄 요약: "플랫폼 3개 · 배민 ✓ 쿠팡 ✓ 땡겨요 !" */
+/** 이 화면에 있는 동안 상태 표시줄 아이콘을 흰색으로 (남색 상단바 위) */
 @Composable
-private fun PlatformSummaryRow(platformStores: List<PlatformStoreStatus>, expanded: Boolean, onToggle: () -> Unit) {
-    val failed = platformStores.count { it.state is LoadState.Failed }
-    val loading = platformStores.count { it.state is LoadState.Loading }
-    Row(
-        Modifier.fillMaxWidth().clickable(onClick = onToggle).padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
+private fun LightStatusBarIcons() {
+    val view = LocalView.current
+    DisposableEffect(view) {
+        val window = (view.context as? Activity)?.window
+        val controller = window?.let { WindowCompat.getInsetsController(it, view) }
+        val before = controller?.isAppearanceLightStatusBars
+        controller?.isAppearanceLightStatusBars = false
+        onDispose { if (before != null) controller.isAppearanceLightStatusBars = before }
+    }
+}
+
+// ───────── 상단바 ─────────
+
+@Composable
+private fun TopBar(color: Color, title: String, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
+    Surface(color = color, contentColor = Color.White) {
+        Box(Modifier.fillMaxWidth().statusBarsPadding().height(56.dp)) {
+            Row(
+                Modifier.fillMaxSize().padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                content = content,
+            )
             Text(
-                platformStores.joinToString("  ") { ps ->
-                    ps.store.platform.shortName + when (ps.state) {
-                        is LoadState.Failed -> " ✕"
-                        LoadState.Loading -> " …"
-                        else -> " ✓"
-                    }
-                },
-                style = MaterialTheme.typography.labelLarge,
+                title,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color.White,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.align(Alignment.CenterStart).padding(start = 56.dp, end = 112.dp),
             )
-            if (failed > 0 || loading > 0) {
-                Text(
-                    listOfNotNull(
-                        if (failed > 0) "실패 $failed" else null,
-                        if (loading > 0) "불러오는 중 $loading" else null,
-                    ).joinToString(" · ") + if (failed > 0 && !expanded) " — 눌러서 자세히" else "",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (failed > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
         }
-        Text(if (expanded) "접기 ▲" else "펼치기 ▼", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
     }
 }
 
 @Composable
-private fun PlatformStatusRow(ps: PlatformStoreStatus, onMove: () -> Unit) {
-    val store = ps.store
-    val status = when (val s = ps.state) {
-        LoadState.Idle -> store.itemsLoadedAt?.let { "마지막 불러옴 ${timeFormat.format(Date(it))}" } ?: "아직 불러오지 않음"
-        LoadState.Loading -> "불러오는 중…"
-        is LoadState.Done -> "불러옴 (메뉴 ${s.menuCount}, 옵션 ${s.optionCount}) ${store.itemsLoadedAt?.let { timeFormat.format(Date(it)) } ?: ""}"
-        is LoadState.Failed -> "실패: ${s.message}"
+private fun TopIcon(icon: ImageVector, label: String, onClick: () -> Unit) {
+    IconButton(onClick = onClick, modifier = Modifier.size(48.dp)) {
+        Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(24.dp))
     }
-    val isError = ps.state is LoadState.Failed
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text("${store.platform.displayName} · ${store.name}", style = MaterialTheme.typography.labelLarge)
+}
+
+@Composable
+private fun TopPillButton(label: String, onClick: () -> Unit) {
+    OutlinedButton(
+        onClick = onClick,
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.6f)),
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+        contentPadding = PaddingValues(horizontal = 16.dp),
+        modifier = Modifier.padding(end = 8.dp).height(40.dp),
+    ) { Text(label, fontSize = 14.sp, fontWeight = FontWeight.Medium) }
+}
+
+// ───────── 플랫폼 요약 ─────────
+
+private val timeFormat = SimpleDateFormat("M/d HH:mm", Locale.KOREA)
+
+private fun dotColor(state: LoadState) = when (state) {
+    is LoadState.Failed -> SomColors.SoldOut
+    LoadState.Loading -> SomColors.Warn
+    else -> SomColors.Ok
+}
+
+@Composable
+private fun Dot(color: Color) {
+    Box(Modifier.size(8.dp).clip(CircleShape).background(color))
+}
+
+@Composable
+private fun PlatformSummary(platformStores: List<PlatformStoreStatus>, expanded: Boolean, onToggle: () -> Unit) {
+    val failed = platformStores.count { it.state is LoadState.Failed }
+    val loading = platformStores.count { it.state is LoadState.Loading }
+    val status = when {
+        expanded -> "접기"
+        failed > 0 -> "실패 $failed"
+        loading > 0 -> "불러오는 중"
+        else -> "모두 정상"
+    }
+    Column(Modifier.fillMaxWidth().background(Color.White)) {
+        Row(
+            Modifier.fillMaxWidth().clickable(onClick = onToggle).heightIn(min = 48.dp).padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(
+                Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                platformStores.forEach { ps ->
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Dot(dotColor(ps.state))
+                        Text(ps.store.platform.shortName, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = SomColors.Hidden)
+                    }
+                }
+            }
             Text(
                 status,
-                style = MaterialTheme.typography.bodySmall,
-                color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 13.sp,
+                color = if (failed > 0 && !expanded) SomColors.SoldOutText else SomColors.TextSub,
+                fontWeight = if (failed > 0 && !expanded) FontWeight.Bold else FontWeight.Normal,
+            )
+            Icon(
+                if (expanded) SomIcons.ChevronUp else SomIcons.ChevronDown,
+                contentDescription = if (expanded) "플랫폼 목록 접기" else "플랫폼 목록 펼치기",
+                tint = SomColors.TextSub,
+                modifier = Modifier.size(18.dp),
             )
         }
-        TextButton(onClick = onMove) { Text("연결 변경") }
+        if (!expanded) HorizontalDivider(color = SomColors.Line)
     }
 }
 
-private fun countLabel(label: String, shown: Int, total: Int) =
-    if (shown == total) "$label $total" else "$label $shown / $total"
-
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ItemRow(
+private fun PlatformDetailRow(ps: PlatformStoreStatus, onMove: () -> Unit) {
+    val store = ps.store
+    val loaded = store.itemsLoadedAt?.let { "불러옴 ${timeFormat.format(Date(it))}" } ?: "아직 불러오지 않음"
+    val detail = when (val s = ps.state) {
+        LoadState.Idle -> loaded
+        LoadState.Loading -> "불러오는 중…"
+        is LoadState.Done -> "$loaded · 메뉴 ${s.menuCount} · 옵션 ${s.optionCount}"
+        is LoadState.Failed -> "실패: ${s.message}"
+    }
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Dot(dotColor(ps.state))
+        Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
+            Text("${store.platform.displayName} · ${store.name}", fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(detail, fontSize = 12.sp, color = if (ps.state is LoadState.Failed) SomColors.SoldOutText else SomColors.TextSub)
+        }
+        OutlinedButton(
+            onClick = onMove,
+            border = BorderStroke(1.dp, SomColors.Border),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = SomColors.Blue),
+            contentPadding = PaddingValues(horizontal = 12.dp),
+            modifier = Modifier.height(36.dp),
+        ) { Text("연결 변경", fontSize = 13.sp) }
+    }
+}
+
+// ───────── 검색 · 탭 · 필터 ─────────
+
+@Composable
+private fun SearchField(value: String, onChange: (String) -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(44.dp)
+            .clip(RoundedCornerShape(22.dp))
+            .background(Color.White)
+            .border(1.dp, SomColors.Border, RoundedCornerShape(22.dp))
+            .padding(start = 14.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(SomIcons.Search, contentDescription = null, tint = SomColors.TextSub, modifier = Modifier.size(18.dp))
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+            if (value.isEmpty()) {
+                Text("메뉴 검색 (초성 가능 ㅇㅁㄹㅋㄴ)", fontSize = 15.sp, color = SomColors.TextWeak, maxLines = 1)
+            }
+            BasicTextField(
+                value = value,
+                onValueChange = onChange,
+                singleLine = true,
+                textStyle = TextStyle(fontSize = 15.sp, color = SomColors.Text),
+                cursorBrush = SolidColor(SomColors.Blue),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        if (value.isNotEmpty()) {
+            IconButton(onClick = { onChange("") }, modifier = Modifier.size(40.dp)) {
+                Icon(SomIcons.Close, contentDescription = "검색어 지우기", tint = SomColors.TextSub, modifier = Modifier.size(18.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun Segmented(labels: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(SomColors.Line).padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        labels.forEachIndexed { i, label ->
+            val on = i == selected
+            Box(
+                Modifier
+                    .weight(1f)
+                    .height(40.dp)
+                    .then(if (on) Modifier.shadow(1.dp, RoundedCornerShape(9.dp)) else Modifier)
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(if (on) Color.White else Color.Transparent)
+                    .clickable { onSelect(i) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(label, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = if (on) SomColors.Text else SomColors.TextSub)
+            }
+        }
+    }
+}
+
+@Composable
+private fun FilterPill(label: String, selected: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .height(36.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .background(if (selected) SomColors.Navy else Color.White)
+            .border(1.dp, if (selected) SomColors.Navy else SomColors.Border, RoundedCornerShape(18.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = if (selected) Color.White else SomColors.Hidden)
+    }
+}
+
+// ───────── 품목 카드 ─────────
+
+private data class BadgeStyle(val bg: Color, val fg: Color, val border: Color)
+
+private fun styleOf(state: ItemState) = when (state) {
+    ItemState.SOLD_OUT -> BadgeStyle(SomColors.SoldOutBg, SomColors.SoldOutText, SomColors.SoldOutBorder)
+    ItemState.PARTLY_SOLD_OUT -> BadgeStyle(SomColors.PartlyBg, SomColors.PartlyText, SomColors.PartlyBorder)
+    ItemState.HIDDEN -> BadgeStyle(SomColors.HiddenBg, SomColors.Hidden, SomColors.Border)
+    ItemState.ON_SALE -> BadgeStyle(SomColors.OnSaleBg, SomColors.OnSaleText, SomColors.OnSaleBorder)
+    ItemState.MISSING -> BadgeStyle(Color.White, SomColors.TextWeak, SomColors.Border)
+}
+
+@Composable
+private fun Pill(text: String, bg: Color, fg: Color, border: Color, bold: Boolean = false) {
+    Text(
+        text,
+        fontSize = 12.sp,
+        fontWeight = if (bold) FontWeight.Bold else FontWeight.Medium,
+        color = fg,
+        modifier = Modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(bg)
+            .border(1.dp, border, RoundedCornerShape(10.dp))
+            .padding(horizontal = 8.dp, vertical = 2.dp),
+    )
+}
+
+@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
+@Composable
+private fun ItemCard(
     item: UnifiedItem,
     platformStores: List<PlatformStoreStatus>,
     selected: Boolean,
-    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
 ) {
-    val bg = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent
-    Column(modifier.fillMaxWidth().background(bg).padding(horizontal = 16.dp, vertical = 10.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                (if (selected) "✓ " else "") + item.name,
-                style = MaterialTheme.typography.bodyLarge,
-                modifier = Modifier.weight(1f),
-            )
-            if (item.manual) Badge("직접 묶음", Color(0xFF1565C0))
-            if (item.entries.any { it.locked }) Badge("변경불가", Color(0xFF8D6E63))
+    val overall = when (item.rank) {
+        0 -> ItemState.SOLD_OUT
+        1 -> ItemState.HIDDEN
+        else -> ItemState.ON_SALE
+    }
+    val shape = RoundedCornerShape(14.dp)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(if (selected) SomColors.BlueSoft else Color.White)
+            .border(2.dp, if (selected) SomColors.Blue else Color.White, shape)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .padding(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        // 선택 표시
+        Box(
+            Modifier
+                .padding(top = 2.dp)
+                .size(24.dp)
+                .clip(CircleShape)
+                .background(if (selected) SomColors.Blue else Color.White)
+                .border(2.dp, if (selected) SomColors.Blue else Color(0xFF9CA3AF), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (selected) Icon(SomIcons.Check, contentDescription = "선택됨", tint = Color.White, modifier = Modifier.size(14.dp))
         }
-        Text(
-            listOf(item.groupName, if (item.price > 0) "%,d원".format(item.price) else "")
-                .filter { it.isNotEmpty() }.joinToString(" · "),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        // 플랫폼마다 이름이 다르면 함께 보여 준다 (잘못 묶였는지 확인용)
-        val otherNames = item.entries.map { it.name }.distinct().filter { it != item.name }
-        if (otherNames.isNotEmpty()) {
-            Text(
-                "다른 이름: " + otherNames.joinToString(", "),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        FlowRow(Modifier.padding(top = 4.dp)) {
-            platformStores.forEach { ps ->
-                val state = item.stateOn(ps.store.id)
-                Badge("${ps.store.platform.shortName} ${state.label}", stateColor(state))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    item.name,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = SomColors.Text,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                if (item.manual) Pill("직접 묶음", SomColors.BlueTint, SomColors.Blue, SomColors.BlueTint)
+                styleOf(overall).let { Pill(overall.label, it.bg, it.fg, it.bg, bold = true) }
+            }
+            val sub = listOf(item.groupName, if (item.price > 0) "%,d원".format(item.price) else "")
+                .filter { it.isNotEmpty() }.joinToString(" · ")
+            if (sub.isNotEmpty()) Text(sub, fontSize = 13.sp, color = SomColors.TextSub)
+            val otherNames = item.entries.map { it.name }.distinct().filter { it != item.name }
+            if (otherNames.isNotEmpty()) {
+                Text("다른 이름: " + otherNames.joinToString(", "), fontSize = 12.sp, color = SomColors.TextSub)
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                platformStores.forEach { ps ->
+                    val state = item.stateOn(ps.store.id)
+                    val st = styleOf(state)
+                    Pill("${ps.store.platform.shortName} ${state.label}", st.bg, st.fg, st.border)
+                }
+                if (item.entries.any { it.locked }) Pill("변경불가", SomColors.PartlyBg, SomColors.PartlyText, SomColors.PartlyBorder)
             }
         }
     }
 }
 
-private fun actionColor(action: ItemAction) = when (action) {
-    ItemAction.SOLD_OUT -> Color(0xFFD32F2F)
-    ItemAction.RESTOCK -> Color(0xFF2E7D32)
-    ItemAction.HIDE -> Color(0xFF616161)
-    ItemAction.SHOW -> Color(0xFF1565C0)
+// ───────── 처리 버튼 ─────────
+
+private data class ActionStyle(val bg: Color, val fg: Color, val icon: ImageVector)
+
+private fun actionStyle(action: ItemAction) = when (action) {
+    ItemAction.SOLD_OUT -> ActionStyle(SomColors.SoldOut, Color.White, SomIcons.SoldOut)
+    ItemAction.RESTOCK -> ActionStyle(SomColors.OnSaleBg, SomColors.OnSaleText, SomIcons.Restock)
+    ItemAction.HIDE -> ActionStyle(SomColors.Hidden, Color.White, SomIcons.Hide)
+    ItemAction.SHOW -> ActionStyle(SomColors.BlueTint, SomColors.Blue, SomIcons.Show)
 }
+
+@Composable
+private fun ActionBar(onAction: (ItemAction) -> Unit) {
+    Surface(color = Color.White, shadowElevation = 12.dp) {
+        Row(
+            Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ItemAction.entries.forEach { action ->
+                val st = actionStyle(action)
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .height(64.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(st.bg)
+                        .clickable { onAction(action) },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+                ) {
+                    Icon(st.icon, contentDescription = null, tint = st.fg, modifier = Modifier.size(22.dp))
+                    Text(action.label, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = st.fg, maxLines = 1)
+                }
+            }
+        }
+    }
+}
+
+// ───────── 처리 진행 창 ─────────
 
 private fun processTitle(run: ProcessRun): String = when {
     !run.finished && run.verifying -> "${run.action.label} 처리 확인 중 (${run.finishedCount}/${run.entries.size})"
@@ -442,69 +728,113 @@ private fun processTitle(run: ProcessRun): String = when {
     else -> "${run.action.label} 처리 끝: 완료 ${run.doneCount}, 건너뜀 ${run.skippedCount}, 실패 ${run.failedCount}"
 }
 
-/** 처리 진행/결과 창. 실패 → 처리 중 → 대기 → 완료 → 건너뜀 순으로 보여 준다. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ProcessDialog(run: ProcessRun, onHide: () -> Unit, onClose: () -> Unit) {
+private fun ProcessSheet(run: ProcessRun, onHide: () -> Unit, onClose: () -> Unit) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val order = listOf(EntryStatus.FAILED, EntryStatus.RUNNING, EntryStatus.WAITING, EntryStatus.DONE, EntryStatus.SKIPPED)
     val sorted = run.entries.sortedBy { order.indexOf(it.status) }
     val notes = run.entries.filter { it.status == EntryStatus.DONE }.mapNotNull { it.note }.distinct()
-    AlertDialog(
+    val style = actionStyle(run.action)
+    ModalBottomSheet(
         onDismissRequest = { if (run.finished) onClose() else onHide() },
-        title = { Text(processTitle(run), style = MaterialTheme.typography.titleMedium) },
-        text = {
-            Column {
-                if (!run.finished) {
-                    LinearProgressIndicator(
-                        progress = { if (run.entries.isEmpty()) 0f else run.finishedCount.toFloat() / run.entries.size },
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-                    )
-                }
-                notes.forEach { note ->
-                    Text(
-                        "⚠ $note",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color(0xFFEF6C00),
-                        modifier = Modifier.padding(bottom = 6.dp),
-                    )
-                }
-                LazyColumn(Modifier.heightIn(max = 400.dp)) {
-                    items(sorted, key = { it.key }) { e ->
-                        Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    "${e.platform.shortName} · ${e.name}",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                Text(
-                                    e.status.label,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = when (e.status) {
-                                        EntryStatus.FAILED -> MaterialTheme.colorScheme.error
-                                        EntryStatus.DONE -> Color(0xFF2E7D32)
-                                        else -> MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
-                                )
-                            }
+        sheetState = sheetState,
+        containerColor = Color.White,
+        shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 24.dp).navigationBarsPadding(),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    if (run.finished) "${run.action.label} 처리 끝" else if (run.verifying) "${run.action.label} 확인 중" else "${run.action.label} 처리 중",
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text("${run.finishedCount} / ${run.entries.size}", fontSize = 15.sp, color = SomColors.TextSub)
+            }
+            LinearProgressIndicator(
+                progress = { if (run.entries.isEmpty()) 1f else run.finishedCount.toFloat() / run.entries.size },
+                color = if (run.action == ItemAction.SOLD_OUT) SomColors.SoldOut else style.fg.takeIf { it != Color.White } ?: style.bg,
+                trackColor = SomColors.Line,
+                drawStopIndicator = {},
+                gapSize = 0.dp,
+                modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                StatBox("완료", run.doneCount, SomColors.OnSaleBg, SomColors.OnSaleText, Modifier.weight(1f))
+                StatBox("건너뜀", run.skippedCount, SomColors.HiddenBg, SomColors.Hidden, Modifier.weight(1f))
+                StatBox("실패", run.failedCount, SomColors.SoldOutBg, SomColors.SoldOutText, Modifier.weight(1f))
+            }
+            notes.forEach { note ->
+                Text(
+                    note,
+                    fontSize = 13.sp,
+                    color = SomColors.NoticeText,
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(SomColors.NoticeBg).padding(12.dp),
+                )
+            }
+            LazyColumn(Modifier.heightIn(max = 320.dp)) {
+                items(sorted, key = { it.key }) { e ->
+                    Row(
+                        Modifier.fillMaxWidth().padding(vertical = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        Text(e.platform.shortName, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = SomColors.Hidden, modifier = Modifier.width(44.dp).padding(top = 2.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(e.name, fontSize = 15.sp, fontWeight = FontWeight.Medium)
                             e.message?.let {
-                                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(it, fontSize = 12.sp, color = if (e.status == EntryStatus.FAILED) SomColors.SoldOutText else SomColors.TextSub)
                             }
                         }
+                        Text(
+                            if (e.status == EntryStatus.RUNNING) "처리 중…" else e.status.label,
+                            fontSize = 13.sp,
+                            fontWeight = if (e.status == EntryStatus.WAITING) FontWeight.Normal else FontWeight.Bold,
+                            color = when (e.status) {
+                                EntryStatus.FAILED -> SomColors.SoldOutText
+                                EntryStatus.DONE -> SomColors.OnSaleText
+                                EntryStatus.RUNNING -> SomColors.Blue
+                                else -> SomColors.TextSub
+                            },
+                        )
                     }
+                    HorizontalDivider(color = Color(0xFFF0F1F4))
                 }
             }
-        },
-        confirmButton = {
-            if (run.finished) {
-                TextButton(onClick = onClose) { Text("확인") }
-            } else {
-                TextButton(onClick = onHide) { Text("숨기기 (계속 진행)") }
+            if (!run.finished) {
+                Text(
+                    "다른 앱으로 넘어가도 계속 처리돼요. 끝나면 알림으로 알려 드려요.",
+                    fontSize = 13.sp,
+                    color = SomColors.NoticeText,
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(SomColors.NoticeBg).padding(12.dp),
+                )
             }
-        },
-    )
+            Button(
+                onClick = if (run.finished) onClose else onHide,
+                colors = ButtonDefaults.buttonColors(containerColor = SomColors.Navy),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth().height(52.dp),
+            ) { Text(if (run.finished) "확인" else "숨기고 계속 진행", fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+        }
+    }
 }
 
-/** 품목을 누르면 나오는 창: 플랫폼별 항목과 [빼기] */
+@Composable
+private fun StatBox(label: String, count: Int, bg: Color, fg: Color, modifier: Modifier) {
+    Column(
+        modifier.clip(RoundedCornerShape(12.dp)).background(bg).padding(vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text("$count", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = fg)
+        Text(label, fontSize = 12.sp, color = fg)
+    }
+}
+
+// ───────── 묶음 정보 창 (길게 누르기) ─────────
+
 @Composable
 private fun ItemDetailDialog(
     item: UnifiedItem,
@@ -516,72 +846,57 @@ private fun ItemDetailDialog(
     val canDetach = item.platformStoreIds.size > 1
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(item.name) },
+        containerColor = Color.White,
+        title = { Text(item.name, fontWeight = FontWeight.Bold) },
         text = {
             Column {
                 platformStores.forEach { ps ->
                     val mine = item.entries.filter { it.platformStoreId == ps.store.id }
                     val state = item.stateOn(ps.store.id)
-                    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                "${ps.store.platform.shortName} · ${state.label}",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = stateColor(state),
-                            )
+                    val st = styleOf(state)
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Pill("${ps.store.platform.shortName} ${state.label}", st.bg, st.fg, st.border)
                             if (mine.isEmpty()) {
-                                Text("이 플랫폼에는 없어요", style = MaterialTheme.typography.bodySmall)
+                                Text("이 플랫폼에는 없어요", fontSize = 13.sp, color = SomColors.TextSub)
                             } else {
                                 val names = mine.map { it.name }.distinct().joinToString(", ")
                                 val groups = mine.map { it.groupName }.filter { it.isNotEmpty() }.distinct().joinToString(", ")
-                                Text(
-                                    names + if (mine.size > 1) " (${mine.size}개)" else "",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                )
-                                if (groups.isNotEmpty()) {
-                                    Text(groups, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
+                                Text(names + if (mine.size > 1) " (${mine.size}개)" else "", fontSize = 15.sp)
+                                if (groups.isNotEmpty()) Text(groups, fontSize = 12.sp, color = SomColors.TextSub)
                             }
                         }
                         if (canDetach && mine.isNotEmpty()) {
-                            TextButton(onClick = { onDetach(ps.store.id) }) { Text("빼기") }
+                            OutlinedButton(
+                                onClick = { onDetach(ps.store.id) },
+                                border = BorderStroke(1.dp, SomColors.Border),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = SomColors.SoldOutText),
+                                contentPadding = PaddingValues(horizontal = 12.dp),
+                                modifier = Modifier.height(36.dp),
+                            ) { Text("빼기", fontSize = 13.sp) }
                         }
                     }
                 }
                 if (item.platformStoreIds.size < platformStores.size) {
                     Text(
                         "다른 플랫폼에 이름이 다른 같은 품목이 있으면 [다른 품목과 묶기]로 묶어 주세요.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 12.sp,
+                        color = SomColors.TextSub,
                         modifier = Modifier.padding(top = 8.dp),
                     )
                 }
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("닫기") } },
-        dismissButton = { TextButton(onClick = onMerge) { Text("다른 품목과 묶기") } },
+        dismissButton = {
+            TextButton(onClick = onMerge) {
+                Icon(SomIcons.Link, contentDescription = null, modifier = Modifier.size(18.dp).padding(end = 4.dp))
+                Text("다른 품목과 묶기")
+            }
+        },
     )
-}
-
-private fun stateColor(state: ItemState) = when (state) {
-    ItemState.SOLD_OUT -> Color(0xFFD32F2F)
-    ItemState.PARTLY_SOLD_OUT -> Color(0xFFEF6C00)
-    ItemState.HIDDEN -> Color(0xFF616161)
-    ItemState.ON_SALE -> Color(0xFF2E7D32)
-    ItemState.MISSING -> Color(0xFFBDBDBD)
-}
-
-@Composable
-private fun Badge(text: String, color: Color) {
-    Card(
-        shape = RoundedCornerShape(6.dp),
-        modifier = Modifier.padding(end = 4.dp, bottom = 2.dp),
-    ) {
-        Text(
-            text,
-            color = Color.White,
-            style = MaterialTheme.typography.labelSmall,
-            modifier = Modifier.background(color).padding(horizontal = 6.dp, vertical = 2.dp),
-        )
-    }
 }

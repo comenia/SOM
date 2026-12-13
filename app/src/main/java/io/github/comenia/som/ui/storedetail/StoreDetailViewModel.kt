@@ -78,6 +78,9 @@ data class StoreDetailUi(
     val options: List<UnifiedItem> = emptyList(),
     val menuTotal: Int = 0,
     val optionTotal: Int = 0,
+    /** 필터 칩에 보일 개수 (검색·필터 적용 전) */
+    val menuCounts: Map<ItemFilter, Int> = emptyMap(),
+    val optionCounts: Map<ItemFilter, Int> = emptyMap(),
     val allStores: List<StoreEntity> = emptyList(),
 )
 
@@ -163,15 +166,15 @@ class StoreDetailViewModel(
         filter,
     ) { (store, platformStores, states, all), g, q, f ->
         val linkedCount = platformStores.size
-        fun select(list: List<UnifiedItem>) = list.filter { item ->
-            Hangul.matches(item.name, q) && when (f) {
-                ItemFilter.ALL -> true
-                ItemFilter.SOLD_OUT -> item.anySoldOut
-                ItemFilter.HIDDEN -> item.anyHidden
-                ItemFilter.ON_SALE -> !item.anySoldOut && !item.anyHidden
-                ItemFilter.PARTIAL -> item.entries.map { it.platformStoreId }.distinct().size < linkedCount
-            }
+        fun matches(item: UnifiedItem, filter: ItemFilter) = when (filter) {
+            ItemFilter.ALL -> true
+            ItemFilter.SOLD_OUT -> item.anySoldOut
+            ItemFilter.HIDDEN -> item.anyHidden
+            ItemFilter.ON_SALE -> !item.anySoldOut && !item.anyHidden
+            ItemFilter.PARTIAL -> item.platformStoreIds.size < linkedCount
         }
+        fun select(list: List<UnifiedItem>) = list.filter { Hangul.matches(it.name, q) && matches(it, f) }
+        fun counts(list: List<UnifiedItem>) = ItemFilter.entries.associateWith { filter -> list.count { matches(it, filter) } }
         StoreDetailUi(
             store = store,
             platformStores = platformStores.sortedBy { it.platform.ordinal }
@@ -180,6 +183,8 @@ class StoreDetailViewModel(
             options = select(g.options),
             menuTotal = g.menus.size,
             optionTotal = g.options.size,
+            menuCounts = counts(g.menus),
+            optionCounts = counts(g.options),
             allStores = all,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), StoreDetailUi())
@@ -195,6 +200,10 @@ class StoreDetailViewModel(
     fun startMerge(item: UnifiedItem) {
         selectMode.value = SelectMode.MERGE
         selection.value = setOf(item.key)
+    }
+
+    fun selectAll(items: List<UnifiedItem>) {
+        selection.value = items.map { it.key }.toSet()
     }
 
     fun clearSelection() {
