@@ -8,6 +8,9 @@ import io.github.comenia.som.BuildConfig
 import io.github.comenia.som.data.BackupManager
 import io.github.comenia.som.data.StoreRepository
 import io.github.comenia.som.data.db.StoreEntity
+import io.github.comenia.som.data.db.AppDatabase
+import io.github.comenia.som.data.db.StorePlatformCount
+import kotlinx.coroutines.flow.map
 import io.github.comenia.som.update.ReleaseInfo
 import io.github.comenia.som.update.UpdateChecker
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -19,10 +22,16 @@ import kotlinx.coroutines.launch
 class StoresViewModel(
     private val repository: StoreRepository,
     private val backup: BackupManager,
+    db: AppDatabase,
 ) : ViewModel() {
 
     val stores: StateFlow<List<StoreEntity>> = repository.observeStores()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** 매장 id → 플랫폼별 개수 (배민 → 쿠팡 → … 순) */
+    val counts: StateFlow<Map<Long, List<StorePlatformCount>>> = db.platformStoreDao().observeStoreCounts()
+        .map { list -> list.sortedBy { it.platform.ordinal }.groupBy { it.storeId } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
     /** 화면 아래에 잠깐 보여 줄 안내 */
     val message = MutableStateFlow<String?>(null)

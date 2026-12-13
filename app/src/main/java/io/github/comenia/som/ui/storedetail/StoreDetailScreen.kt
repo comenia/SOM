@@ -81,6 +81,12 @@ import io.github.comenia.som.sync.LoadState
 import io.github.comenia.som.sync.ProcessRun
 import io.github.comenia.som.ui.theme.SomColors
 import io.github.comenia.som.ui.theme.SomIcons
+import io.github.comenia.som.ui.components.Dot
+import io.github.comenia.som.ui.components.LightStatusBarIcons
+import io.github.comenia.som.ui.components.Pill
+import io.github.comenia.som.ui.components.TopBar
+import io.github.comenia.som.ui.components.TopIcon
+import io.github.comenia.som.ui.components.TopPillButton
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -367,61 +373,6 @@ fun StoreDetailScreen(viewModel: StoreDetailViewModel, onBack: () -> Unit) {
     }
 }
 
-/** 이 화면에 있는 동안 상태 표시줄 아이콘을 흰색으로 (남색 상단바 위) */
-@Composable
-private fun LightStatusBarIcons() {
-    val view = LocalView.current
-    DisposableEffect(view) {
-        val window = (view.context as? Activity)?.window
-        val controller = window?.let { WindowCompat.getInsetsController(it, view) }
-        val before = controller?.isAppearanceLightStatusBars
-        controller?.isAppearanceLightStatusBars = false
-        onDispose { if (before != null) controller.isAppearanceLightStatusBars = before }
-    }
-}
-
-// ───────── 상단바 ─────────
-
-@Composable
-private fun TopBar(color: Color, title: String, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
-    Surface(color = color, contentColor = Color.White) {
-        Box(Modifier.fillMaxWidth().statusBarsPadding().height(56.dp)) {
-            Row(
-                Modifier.fillMaxSize().padding(horizontal = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                content = content,
-            )
-            Text(
-                title,
-                fontSize = 17.sp,
-                fontWeight = FontWeight.Bold,
-                color = Color.White,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.align(Alignment.CenterStart).padding(start = 56.dp, end = 112.dp),
-            )
-        }
-    }
-}
-
-@Composable
-private fun TopIcon(icon: ImageVector, label: String, onClick: () -> Unit) {
-    IconButton(onClick = onClick, modifier = Modifier.size(48.dp)) {
-        Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(24.dp))
-    }
-}
-
-@Composable
-private fun TopPillButton(label: String, onClick: () -> Unit) {
-    OutlinedButton(
-        onClick = onClick,
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.6f)),
-        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
-        contentPadding = PaddingValues(horizontal = 16.dp),
-        modifier = Modifier.padding(end = 8.dp).height(40.dp),
-    ) { Text(label, fontSize = 14.sp, fontWeight = FontWeight.Medium) }
-}
-
 // ───────── 플랫폼 요약 ─────────
 
 private val timeFormat = SimpleDateFormat("M/d HH:mm", Locale.KOREA)
@@ -430,11 +381,6 @@ private fun dotColor(state: LoadState) = when (state) {
     is LoadState.Failed -> SomColors.SoldOut
     LoadState.Loading -> SomColors.Warn
     else -> SomColors.Ok
-}
-
-@Composable
-private fun Dot(color: Color) {
-    Box(Modifier.size(8.dp).clip(CircleShape).background(color))
 }
 
 @Composable
@@ -595,21 +541,6 @@ private fun styleOf(state: ItemState) = when (state) {
     ItemState.HIDDEN -> BadgeStyle(SomColors.HiddenBg, SomColors.Hidden, SomColors.Border)
     ItemState.ON_SALE -> BadgeStyle(SomColors.OnSaleBg, SomColors.OnSaleText, SomColors.OnSaleBorder)
     ItemState.MISSING -> BadgeStyle(Color.White, SomColors.TextWeak, SomColors.Border)
-}
-
-@Composable
-private fun Pill(text: String, bg: Color, fg: Color, border: Color, bold: Boolean = false) {
-    Text(
-        text,
-        fontSize = 12.sp,
-        fontWeight = if (bold) FontWeight.Bold else FontWeight.Medium,
-        color = fg,
-        modifier = Modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(bg)
-            .border(1.dp, border, RoundedCornerShape(10.dp))
-            .padding(horizontal = 8.dp, vertical = 2.dp),
-    )
 }
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)

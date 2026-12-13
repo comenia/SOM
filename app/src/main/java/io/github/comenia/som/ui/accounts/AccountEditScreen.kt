@@ -1,25 +1,26 @@
 package io.github.comenia.som.ui.accounts
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.MenuAnchorType
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -27,15 +28,29 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.github.comenia.som.data.Platform
+import io.github.comenia.som.ui.components.LightStatusBarIcons
+import io.github.comenia.som.ui.components.NoticeBox
+import io.github.comenia.som.ui.components.PrimaryButton
+import io.github.comenia.som.ui.components.SomCard
+import io.github.comenia.som.ui.components.SomFieldShape
+import io.github.comenia.som.ui.components.TopBar
+import io.github.comenia.som.ui.components.TopIcon
+import io.github.comenia.som.ui.components.somFieldColors
+import io.github.comenia.som.ui.theme.SomColors
+import io.github.comenia.som.ui.theme.SomIcons
 
 /** 계정 추가/수정. [accountId] 가 null 이면 새 계정. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AccountEditScreen(
     viewModel: AccountsViewModel,
@@ -52,6 +67,7 @@ fun AccountEditScreen(
     var showPassword by rememberSaveable { mutableStateOf(false) }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     var saving by rememberSaveable { mutableStateOf(false) }
+    LightStatusBarIcons()
 
     LaunchedEffect(accountId) {
         if (accountId != null && !loaded) {
@@ -65,62 +81,79 @@ fun AccountEditScreen(
     }
 
     Scaffold(
+        containerColor = SomColors.Background,
         topBar = {
-            TopAppBar(
-                title = { Text(if (isNew) "계정 추가" else "계정 수정") },
-                navigationIcon = { TextButton(onClick = onDone) { Text("〈 취소") } },
-            )
+            TopBar(color = SomColors.Navy, title = if (isNew) "계정 추가" else "계정 수정") {
+                TopIcon(SomIcons.Close, "취소", onDone)
+            }
         },
     ) { padding ->
         Column(
             Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .padding(16.dp)
-                .verticalScroll(rememberScrollState()),
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            PlatformDropdown(selected = platform, onSelect = { platform = it })
-
-            OutlinedTextField(
-                value = loginId,
-                onValueChange = { loginId = it },
-                label = { Text("아이디") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            OutlinedTextField(
-                value = password,
-                onValueChange = { password = it },
-                label = { Text("비밀번호") },
-                placeholder = { if (!isNew) Text("변경할 때만 입력") },
-                singleLine = true,
-                visualTransformation =
-                    if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                trailingIcon = {
-                    TextButton(onClick = { showPassword = !showPassword }) {
-                        Text(if (showPassword) "숨기기" else "보기")
-                    }
-                },
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            OutlinedTextField(
-                value = alias,
-                onValueChange = { alias = it },
-                label = { Text("메모 (선택)") },
-                placeholder = { Text("예: 춘천 매장용") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            error?.let {
-                Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+            SomCard {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("플랫폼", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = SomColors.Hidden)
+                    PlatformPicker(selected = platform, onSelect = { platform = it })
+                }
             }
 
-            Button(
+            SomCard {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("로그인 정보", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = SomColors.Hidden)
+                    OutlinedTextField(
+                        value = loginId,
+                        onValueChange = { loginId = it },
+                        label = { Text("아이디") },
+                        singleLine = true,
+                        shape = SomFieldShape,
+                        colors = somFieldColors(),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = password,
+                        onValueChange = { password = it },
+                        label = { Text("비밀번호") },
+                        placeholder = { if (!isNew) Text("바꿀 때만 입력") },
+                        singleLine = true,
+                        visualTransformation =
+                            if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        trailingIcon = {
+                            TextButton(onClick = { showPassword = !showPassword }) {
+                                Text(if (showPassword) "숨기기" else "보기", color = SomColors.Blue)
+                            }
+                        },
+                        shape = SomFieldShape,
+                        colors = somFieldColors(),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = alias,
+                        onValueChange = { alias = it },
+                        label = { Text("메모 (선택)") },
+                        placeholder = { Text("예: 춘천 매장용") },
+                        singleLine = true,
+                        shape = SomFieldShape,
+                        colors = somFieldColors(),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+
+            error?.let {
+                NoticeBox(it, icon = SomIcons.Alert, bg = SomColors.SoldOutBg, fg = SomColors.SoldOutText)
+            }
+
+            PrimaryButton(
+                text = if (saving) "저장 중…" else "저장",
+                enabled = loaded && !saving,
                 onClick = {
                     saving = true
                     error = null
@@ -129,45 +162,40 @@ fun AccountEditScreen(
                         if (message == null) onDone() else error = message
                     }
                 },
-                enabled = loaded && !saving,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text("저장")
-            }
-
-            Text(
-                "로그인 정보는 이 휴대폰에만 암호화되어 저장되고, 앱 밖으로 나가지 않아요.\n" +
-                    "실제 로그인 확인은 다음 단계(플랫폼 연동)에서 이루어져요.",
-                style = MaterialTheme.typography.bodySmall,
             )
+
+            NoticeBox("로그인 정보는 이 휴대폰에만 암호화되어 저장되고, 앱 밖으로 나가지 않아요. 백업 파일에도 들어가지 않아요.")
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PlatformDropdown(selected: Platform, onSelect: (Platform) -> Unit) {
-    var expanded by rememberSaveable { mutableStateOf(false) }
-    ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }) {
-        OutlinedTextField(
-            value = selected.displayName,
-            onValueChange = {},
-            readOnly = true,
-            label = { Text("플랫폼") },
-            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-            modifier = Modifier
-                .fillMaxWidth()
-                .menuAnchor(MenuAnchorType.PrimaryNotEditable),
-        )
-        ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            Platform.entries.forEach { platform ->
-                DropdownMenuItem(
-                    text = { Text(platform.displayName) },
-                    onClick = {
-                        onSelect(platform)
-                        expanded = false
-                    },
-                )
+private fun PlatformPicker(selected: Platform, onSelect: (Platform) -> Unit) {
+    FlowRow(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Platform.entries.forEach { p ->
+            val on = p == selected
+            val shape = RoundedCornerShape(12.dp)
+            Box(
+                Modifier
+                    .heightIn(min = 48.dp)
+                    .clip(shape)
+                    .background(if (on) SomColors.Navy else Color.White)
+                    .border(1.dp, if (on) SomColors.Navy else SomColors.Border, shape)
+                    .clickable { onSelect(p) }
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(p.displayName, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = if (on) Color.White else SomColors.Text)
+                    if (!p.supported) {
+                        Text("연동 준비 중", fontSize = 11.sp, color = if (on) Color.White.copy(alpha = 0.8f) else SomColors.TextSub)
+                    }
+                }
             }
         }
     }

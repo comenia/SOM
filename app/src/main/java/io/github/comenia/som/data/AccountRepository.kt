@@ -9,6 +9,7 @@ import io.github.comenia.som.security.CredentialCipher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.map
 
 /** 편집 화면에 보여줄 계정 정보. 비밀번호는 화면으로 다시 꺼내지 않는다. */
 data class AccountForm(
@@ -68,4 +69,8 @@ class AccountRepository(private val db: AppDatabase) {
     suspend fun decryptPassword(id: Long): String? = withContext(Dispatchers.IO) {
         dao.get(id)?.let { CredentialCipher.decrypt(it.encryptedPassword) }
     }
+
+    /** 계정 id → 연결된 플랫폼 매장 수 */
+    fun observeStoreCounts(): kotlinx.coroutines.flow.Flow<Map<Long, Int>> =
+        db.platformStoreDao().observeAll().map { list -> list.groupingBy { it.accountId }.eachCount() }
 }

@@ -17,6 +17,10 @@ class AccountsViewModel(private val repository: AccountRepository) : ViewModel()
     val accounts: StateFlow<List<AccountSummary>> = repository.observeAccounts()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    /** 계정 id → 연결된 플랫폼 매장 수 */
+    val storeCounts: StateFlow<Map<Long, Int>> = repository.observeStoreCounts()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
     suspend fun load(id: Long): AccountForm? = repository.getForm(id)
 
     /**

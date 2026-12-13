@@ -16,6 +16,15 @@ data class AccountSummary(
     val loginId: String,
 )
 
+/** 첫 화면 매장 카드용: 플랫폼 매장별 품목·품절·숨김 개수 */
+data class StorePlatformCount(
+    val storeId: Long,
+    val platform: Platform,
+    val soldOut: Int,
+    val hidden: Int,
+    val total: Int,
+)
+
 @Dao
 interface PlatformAccountDao {
     @Query("SELECT id, platform, alias, login_id AS loginId FROM platform_account ORDER BY platform, created_at")
@@ -63,6 +72,14 @@ interface StoreDao {
 
 @Dao
 interface PlatformStoreDao {
+    @Query(
+        "SELECT ps.store_id AS storeId, ps.platform AS platform, " +
+            "COALESCE(SUM(pi.sold_out), 0) AS soldOut, COALESCE(SUM(pi.hidden), 0) AS hidden, COUNT(pi.id) AS total " +
+            "FROM platform_store ps LEFT JOIN platform_item pi ON pi.platform_store_id = ps.id " +
+            "WHERE ps.store_id IS NOT NULL GROUP BY ps.id",
+    )
+    fun observeStoreCounts(): Flow<List<StorePlatformCount>>
+
     @Query("SELECT * FROM platform_store")
     suspend fun getAll(): List<PlatformStoreEntity>
 

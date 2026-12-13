@@ -43,4 +43,9 @@ object SomIcons {
     val Show = icon("show", "M3 12s4-6 9-6 9 6 9 6-4 6-9 6-9-6-9-6z", "M12 9.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 0 0 0-5z", width = 2.2f)
     val More = icon("more", "M12 5h.01M12 12h.01M12 19h.01", width = 3f)
     val Link = icon("link", "M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1", "M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1")
+    val Person = icon("person", "M12 4a4 4 0 1 0 0 8a4 4 0 0 0 0-8z", "M4 20c0-3.3 3.6-6 8-6s8 2.7 8 6")
+    val Plus = icon("plus", "M12 5v14M5 12h14", width = 2.4f)
+    val Lock = icon("lock", "M6 11h12v9H6z", "M8.5 11V8a3.5 3.5 0 0 1 7 0v3")
+    val Store = icon("store", "M4 10v10h16V10", "M3 10l2-6h14l2 6", "M3 10a3 3 0 0 0 6 0a3 3 0 0 0 6 0a3 3 0 0 0 6 0", "M10 20v-5h4v5")
+    val Alert = icon("alert", "M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18z", "M12 8v5M12 16.5h.01")
 }

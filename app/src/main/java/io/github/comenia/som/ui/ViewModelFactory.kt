@@ -15,7 +15,7 @@ private fun CreationExtras.app(): SomApplication = this[APPLICATION_KEY] as SomA
 
 object AppViewModels {
     val Factory: ViewModelProvider.Factory = viewModelFactory {
-        initializer { StoresViewModel(app().storeRepository, app().backupManager) }
+        initializer { StoresViewModel(app().storeRepository, app().backupManager, app().database) }
         initializer { AccountsViewModel(app().accountRepository) }
     }
 
