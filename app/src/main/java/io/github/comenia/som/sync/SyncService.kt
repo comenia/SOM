@@ -201,7 +201,7 @@ class SyncService(
 
     /** 플랫폼 매장 하나의 메뉴·옵션을 다시 불러와 저장한다 (처리 후 확인에도 사용). */
     suspend fun refreshPlatformStore(ps: PlatformStoreEntity): LoadState {
-        val client = PlatformClient.of(ps.platform) ?: return
+        val client = PlatformClient.of(ps.platform) ?: return LoadState.Failed("아직 지원하지 않는 플랫폼이에요.", needsLogin = false)
         setState(ps.id, LoadState.Loading)
         val state = sessions.lock(ps.accountId).withLock {
             try {
