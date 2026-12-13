@@ -15,7 +15,7 @@ GitHub에 push 하면 Actions가 APK를 자동으로 빌드한다.
 로컬 빌드: `./gradlew assembleDebug`
 
 정식 서명 키는 GitHub Secrets (`SIGNING_KEYSTORE_BASE64`, `SIGNING_STORE_PASSWORD`, `SIGNING_KEY_ALIAS`, `SIGNING_KEY_PASSWORD`)에 있다.
-`v`로 시작하는 태그(예: `v0.3.0`)를 push 하면 서명된 APK가 Releases 에 올라간다.
+GitHub 에서 Release 를 발행하면(태그 예: `v0.3.0`) Actions 가 서명된 APK를 빌드해 그 Release 에 첨부한다.
 
 ## 문서
 
