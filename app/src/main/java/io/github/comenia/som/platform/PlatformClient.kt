@@ -61,6 +61,9 @@ interface PlatformClient {
     /** 로그인 후 머무르는 사장님 사이트 첫 화면 */
     val homeUrl: String
 
+    /** 첫 화면을 열기 전에 웹뷰를 준비한다 (예: 네이버는 PC 화면 모드) */
+    suspend fun prepare(session: WebSession) {}
+
     /** 지금 페이지가 로그인 화면인지 */
     suspend fun isLoginPage(session: WebSession): Boolean
 

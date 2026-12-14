@@ -75,6 +75,7 @@ class SyncService(
         val session = sessions.get(accountId)
 
         _connectDetail.value = "사장님 사이트 여는 중"
+        client.prepare(session)
         runCatching { session.load(client.homeUrl) }
         if (client.renderDelayMs > 0) delay(client.renderDelayMs)
         _connectDetail.value = "로그인 상태 확인 중"

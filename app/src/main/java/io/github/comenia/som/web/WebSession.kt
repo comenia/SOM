@@ -156,6 +156,19 @@ class WebSession(context: Context) {
         }
     }
 
+    /**
+     * PC 화면으로 보이게 사용자 에이전트를 바꾼다 (모바일 화면으로 보내 버리는 사이트용).
+     * 이미 PC 모드면 아무것도 안 한다. 바꾼 뒤 열리는 페이지부터 적용된다.
+     */
+    suspend fun useDesktopMode() = withContext(Dispatchers.Main) {
+        val settings = webView.settings
+        val current = settings.userAgentString.orEmpty()
+        if (!current.contains("Mobile") && !current.contains("Android")) return@withContext
+        val chrome = Regex("Chrome/[\\d.]+").find(current)?.value ?: "Chrome/124.0.0.0"
+        settings.userAgentString =
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) $chrome Safari/537.36"
+    }
+
     /** 다른 화면에 붙어 있던 웹뷰를 떼어낸다 (같은 웹뷰를 여러 화면에서 재사용). */
     fun detachFromParent() {
         (webView.parent as? ViewGroup)?.removeView(webView)

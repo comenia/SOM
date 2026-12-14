@@ -30,6 +30,12 @@ object NaverClient : PlatformClient {
     @Volatile private var problem: String? = null
     override val lastCheckProblem: String? get() = problem
 
+    /** 휴대폰 화면(new-m.smartplace)으로 가면 API 가 달라서 PC 화면으로 연다 */
+    override suspend fun prepare(session: WebSession) = session.useDesktopMode()
+
+    /** 로그인 후 스마트플레이스로 돌아오는 네이버 로그인 주소 */
+    private val loginUrl = "https://nid.naver.com/nidlogin.login?mode=form&url=" + android.net.Uri.encode(homeUrl)
+
     private suspend fun liveHost(session: WebSession): String =
         session.evaluate("location.host").trim('"').ifEmpty { session.currentHost }
 
@@ -42,6 +48,7 @@ object NaverClient : PlatformClient {
     // ───────── 로그인 확인 · 매장 목록 (스마트플레이스) ─────────
 
     private suspend fun businesses(session: WebSession): JSONArray {
+        prepare(session)
         if (liveHost(session) != SMARTPLACE_HOST) {
             runCatching { session.load(homeUrl) }
             runCatching { session.waitUntilSettled(timeoutMs = 20_000) }
@@ -69,15 +76,20 @@ object NaverClient : PlatformClient {
     }
 
     override suspend fun isLoggedIn(session: WebSession): Boolean {
+        prepare(session)
         return try {
             when (liveHost(session)) {
                 PARTNER_HOST -> csrf(session).isNotEmpty()
-                SMARTPLACE_HOST -> businesses(session).let { true }
-                else -> {
-                    problem = "네이버 스마트플레이스 화면이 아님 (${liveHost(session)})"
-                    false
-                }
+                // 휴대폰 화면 등 다른 스마트플레이스 화면이면 PC 화면에서 다시 확인한다
+                else -> if (isLoginPage(session)) false else businesses(session).let { true }
             }.also { if (it) problem = null }
+        } catch (e: NotLoggedInException) {
+            // 로그인 안 된 스마트플레이스 첫 화면은 로그인 화면으로 보내지 않으므로 직접 연다
+            if (!isLoginPage(session)) {
+                runCatching { session.load(loginUrl) }
+                runCatching { session.waitUntilSettled(timeoutMs = 15_000) }
+            }
+            false
         } catch (e: Exception) {
             if (problem == null) problem = e.message
             false
@@ -107,6 +119,7 @@ object NaverClient : PlatformClient {
 
     /** 매장 메뉴 화면을 열어 둔다 (쿠키·csrfToken 이 그 페이지 기준). */
     private suspend fun openPartner(session: WebSession, businessId: String) {
+        prepare(session)
         if (liveHost(session) == PARTNER_HOST && livePath(session).startsWith("/bizes/$businessId/")) return
         runCatching { session.load("https://$PARTNER_HOST/bizes/$businessId/options/groups") }
         runCatching { session.waitUntilSettled(timeoutMs = 20_000) }
