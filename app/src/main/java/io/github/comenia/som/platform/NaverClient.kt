@@ -30,6 +30,9 @@ object NaverClient : PlatformClient {
     @Volatile private var problem: String? = null
     override val lastCheckProblem: String? get() = problem
 
+    /** 네이버는 자동 입력한 비밀번호를 틀렸다고 하므로 아이디만 넣는다 */
+    override val autoFillPassword = false
+
     /** 휴대폰 화면(new-m.smartplace)으로 가면 API 가 달라서 PC 화면으로 연다 */
     override suspend fun prepare(session: WebSession) = session.useDesktopMode()
 
@@ -194,6 +197,8 @@ object NaverClient : PlatformClient {
                     locked = brandHidden || brandSoldOut,
                     sortOrder = order++,
                 )
+                menuFlags["$externalStoreId:$id"] =
+                    MenuFlags(menu.optBoolean("isTodaySoldOut", false), menu.optBoolean("isSoldOut", false))
                 // 브랜드 번호는 처리할 때 주소에 필요하다
                 menu.optLong("brandId", 0).takeIf { it > 0 }?.let { brandIds[externalStoreId] = it }
             }
@@ -213,22 +218,42 @@ object NaverClient : PlatformClient {
         if (item.kind == ItemKind.OPTION) return ChangeOutcome.Skipped("네이버는 옵션 품절·숨김 기능이 없어요")
         val business = ctx.storeExternalId
         openPartner(session, business)
-        if (brandIds[business] == null) fetchItems(session, business, ctx.extra)
+        // 처리 시작 때 한 번 최신 상태를 읽는다 (품절/오늘품절 중 어느 것이 걸렸는지, 브랜드 번호)
+        if (ctx.cache["naverFresh"] == null) {
+            fetchItems(session, business, ctx.extra)
+            ctx.cache["naverFresh"] = true
+        }
         val brand = brandIds[business]
         val base = if (brand != null) "$API/v3.1/brands/$brand/businesses/$business" else "$API/v3.1/businesses/$business"
-        val body = when (action) {
-            ItemAction.SOLD_OUT -> JSONObject().put("isTodaySoldOut", true)
-            ItemAction.RESTOCK -> JSONObject().put("isTodaySoldOut", false).put("isSoldOut", false)
-            ItemAction.HIDE -> JSONObject().put("isImp", false)
-            ItemAction.SHOW -> JSONObject().put("isImp", true)
+        val url = "$base/options/${item.externalId}"
+        val flags = menuFlags["$business:${item.externalId}"]
+        val bodies = when (action) {
+            ItemAction.SOLD_OUT -> listOf(JSONObject().put("isTodaySoldOut", true))
+            // 네이버는 품절과 오늘품절이 따로라, 걸려 있는 것만 각각 푼다
+            ItemAction.RESTOCK -> buildList {
+                if (flags?.todaySoldOut != false) add(JSONObject().put("isTodaySoldOut", false))
+                if (flags?.soldOut == true) add(JSONObject().put("isSoldOut", false))
+            }
+            ItemAction.HIDE -> listOf(JSONObject().put("isImp", false))
+            ItemAction.SHOW -> listOf(JSONObject().put("isImp", true))
         }
-        val result = session.request("PATCH", "$base/options/${item.externalId}", headers(session), body.toString())
-        if (result.status == 401) throw NotLoggedInException()
-        if (result.ok) return ChangeOutcome.Done
-        if (result.status in 400..499) {
-            val reason = runCatching { JSONObject(result.body) }.getOrNull()?.let { it.str("message").ifEmpty { it.str("errorMessage") } }
-            return ChangeOutcome.Rejected(reason?.ifEmpty { null } ?: "네이버가 처리를 거절했어요 (응답 코드 ${result.status})")
+        for (body in bodies) {
+            val result = session.request("PATCH", url, headers(session), body.toString())
+            if (result.status == 401) throw NotLoggedInException()
+            if (result.ok) continue
+            val detail = "응답 ${result.status} ${result.body.take(120)}".trim()
+            if (result.status in 400..499) {
+                val reason = runCatching { JSONObject(result.body) }.getOrNull()
+                    ?.let { it.str("message").ifEmpty { it.str("errorMessage") } }
+                return ChangeOutcome.Rejected(reason?.ifEmpty { null }?.let { "$it ($detail)" } ?: "네이버가 거절했어요 ($detail)")
+            }
+            throw WebRequestException("${action.label} 처리 실패 ($detail)")
         }
-        throw WebRequestException("${action.label} 처리 실패 (응답 코드 ${result.status})")
+        return ChangeOutcome.Done
     }
+
+    private data class MenuFlags(val todaySoldOut: Boolean, val soldOut: Boolean)
+
+    /** "매장:메뉴" → 마지막으로 읽은 품절 상태 */
+    private val menuFlags = java.util.concurrent.ConcurrentHashMap<String, MenuFlags>()
 }

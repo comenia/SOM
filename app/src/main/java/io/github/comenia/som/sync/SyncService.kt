@@ -82,9 +82,14 @@ class SyncService(
         if (client.isLoggedIn(session)) return true
 
         if (client.isLoginPage(session)) {
-            _connectDetail.value = "아이디·비밀번호 자동 입력"
-            val password = accounts.decryptPassword(accountId).orEmpty()
-            session.evaluate(LoginScripts.fillAndSubmit(account.loginId, password))
+            if (client.autoFillPassword) {
+                _connectDetail.value = "아이디·비밀번호 자동 입력"
+                val password = accounts.decryptPassword(accountId).orEmpty()
+                session.evaluate(LoginScripts.fillAndSubmit(account.loginId, password))
+            } else {
+                _connectDetail.value = "아이디 자동 입력 — 비밀번호는 직접 입력해 주세요"
+                session.evaluate(LoginScripts.fillAndSubmit(account.loginId, null))
+            }
             // 로그인 후 이동이 끝날 때까지 잠시 기다린다
             delay(3_000)
             runCatching { session.waitUntilSettled(timeoutMs = 20_000) }

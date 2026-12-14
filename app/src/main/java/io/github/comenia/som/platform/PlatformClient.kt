@@ -61,6 +61,12 @@ interface PlatformClient {
     /** 로그인 후 머무르는 사장님 사이트 첫 화면 */
     val homeUrl: String
 
+    /**
+     * 로그인 화면에서 비밀번호까지 자동으로 넣을지. 네이버처럼 자동 입력한 비밀번호를 틀렸다고 하는 사이트는
+     * 아이디만 넣고 비밀번호는 사장님이 직접 입력한다.
+     */
+    val autoFillPassword: Boolean get() = true
+
     /** 첫 화면을 열기 전에 웹뷰를 준비한다 (예: 네이버는 PC 화면 모드) */
     suspend fun prepare(session: WebSession) {}
 
