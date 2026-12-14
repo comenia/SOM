@@ -96,7 +96,7 @@ private fun SomNavHost() {
             StoreDetailScreen(
                 viewModel = viewModel<StoreDetailViewModel>(factory = AppViewModels.storeDetail(id)),
                 onBack = { navController.popBackStack() },
-                onOpenAccounts = { navController.navigate(Routes.ACCOUNTS) },
+                onReconnect = { navController.navigate(Routes.connect(it)) },
             )
         }
         composable(

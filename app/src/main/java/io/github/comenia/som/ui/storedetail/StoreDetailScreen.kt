@@ -97,9 +97,9 @@ import java.util.Locale
  */
 @OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
-fun StoreDetailScreen(viewModel: StoreDetailViewModel, onBack: () -> Unit, onOpenAccounts: () -> Unit) {
+fun StoreDetailScreen(viewModel: StoreDetailViewModel, onBack: () -> Unit, onReconnect: (accountId: Long) -> Unit) {
     val ui by viewModel.ui.collectAsStateWithLifecycle()
-    // 계정 관리에 다녀오면 (다시 연결했을 수 있으니) 메뉴를 다시 불러온다
+    // 다시 연결 화면에 다녀오면 메뉴를 다시 불러온다
     var wentToAccounts by rememberSaveable { mutableStateOf(false) }
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
         if (wentToAccounts) {
@@ -195,9 +195,9 @@ fun StoreDetailScreen(viewModel: StoreDetailViewModel, onBack: () -> Unit, onOpe
                     platformStores.forEach { ps -> PlatformDetailRow(
                             ps,
                             onMove = { moving = ps.store.id },
-                            onOpenAccounts = {
+                            onReconnect = {
                                 wentToAccounts = true
-                                onOpenAccounts()
+                                onReconnect(ps.store.accountId)
                             },
                         )
                     }
@@ -464,7 +464,7 @@ private fun PlatformSummary(platformStores: List<PlatformStoreStatus>, expanded:
 }
 
 @Composable
-private fun PlatformDetailRow(ps: PlatformStoreStatus, onMove: () -> Unit, onOpenAccounts: () -> Unit) {
+private fun PlatformDetailRow(ps: PlatformStoreStatus, onMove: () -> Unit, onReconnect: () -> Unit) {
     val needsLogin = (ps.state as? LoadState.Failed)?.needsLogin == true
     val store = ps.store
     val loaded = store.itemsLoadedAt?.let { "불러옴 ${timeFormat.format(Date(it))}" } ?: "아직 불러오지 않음"
@@ -481,9 +481,9 @@ private fun PlatformDetailRow(ps: PlatformStoreStatus, onMove: () -> Unit, onOpe
             Text(detail, fontSize = 12.sp, color = if (ps.state is LoadState.Failed) SomColors.SoldOutText else SomColors.TextSub)
         }
         if (needsLogin) {
-            // 로그인이 풀린 경우: 바로 계정 관리로 가서 다시 연결
+            // 로그인이 풀린 경우: 그 계정의 연결(다시 연결) 화면을 바로 연다
             Button(
-                onClick = onOpenAccounts,
+                onClick = onReconnect,
                 colors = ButtonDefaults.buttonColors(containerColor = SomColors.Blue, contentColor = Color.White),
                 contentPadding = PaddingValues(horizontal = 12.dp),
                 modifier = Modifier.height(36.dp),
