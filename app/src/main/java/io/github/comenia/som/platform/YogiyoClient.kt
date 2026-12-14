@@ -42,8 +42,25 @@ object YogiyoClient : PlatformClient {
         return runCatching { vendors(session) }.isFailure
     }
 
+    /**
+     * 요기요 API 는 쿠키가 아니라 Bearer 토큰으로 인증한다. 사이트가 로그인 후 토큰을
+     * 쿠키(EXT_ACCESS_TOKEN, .yogiyo.co.kr) 또는 localStorage 에 두므로 매번 페이지에서 읽어 붙인다.
+     */
+    private suspend fun auth(session: WebSession, extra: Map<String, String> = emptyMap()): Map<String, String> {
+        val raw = session.evaluate(
+            "(function(){var m=document.cookie.match(/(?:^|; )EXT_ACCESS_TOKEN=([^;]*)/);" +
+                "var t=m?decodeURIComponent(m[1]):(localStorage.getItem('EXT_ACCESS_TOKEN')||'');return t;})()",
+        )
+        val token = raw.trim().removeSurrounding("\"").replace("\\\"", "")
+        if (token.isEmpty() || token == "null") {
+            problem = "로그인 토큰 없음"
+            throw NotLoggedInException()
+        }
+        return extra + ("Authorization" to "Bearer $token")
+    }
+
     private suspend fun vendors(session: WebSession): JSONArray {
-        val result = session.request("GET", "$API/vendor/?is_contracted=1")
+        val result = session.request("GET", "$API/vendor/?is_contracted=1", auth(session))
         if (result.status == 401 || result.status == 403) {
             problem = "로그인 정보 확인 응답 ${result.status}"
             throw NotLoggedInException()
@@ -91,7 +108,7 @@ object YogiyoClient : PlatformClient {
         val seenCursors = HashSet<String>()
         repeat(MAX_PAGES) {
             val url = baseUrl + (cursor?.let { "&cursor=" + android.net.Uri.encode(it) } ?: "")
-            val json = session.request("GET", url).json(what)
+            val json = session.request("GET", url, auth(session)).json(what)
             val data = json.optJSONArray("data") ?: throw WebRequestException("$what 형식이 바뀌었어요.")
             if (data.length() == 0) return
             each(data)
@@ -184,7 +201,7 @@ object YogiyoClient : PlatformClient {
                 ItemAction.RESTOCK, ItemAction.SHOW -> Unit // 사업자번호만 보내면 판매중
             }
             val json = session.request(
-                "POST", "$CATALOG/menu/$vendor/${item.externalId}/", jsonHeaders, body.toString(),
+                "POST", "$CATALOG/menu/$vendor/${item.externalId}/", auth(session, jsonHeaders), body.toString(),
             ).json("${action.label} 처리")
             if (json.optString("success") != "true") {
                 ChangeOutcome.Rejected(json.str("message").ifEmpty { "요기요가 처리를 거절했어요." })
@@ -199,7 +216,7 @@ object YogiyoClient : PlatformClient {
             val json = session.request(
                 "PUT",
                 "$CATALOG/ajax/flavors/ingredient/$vendor/${item.externalId}/invisible/",
-                jsonHeaders,
+                auth(session, jsonHeaders),
                 body.toString(),
             ).json("${action.label} 처리")
             val expected = action == ItemAction.SOLD_OUT || action == ItemAction.HIDE

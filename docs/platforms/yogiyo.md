@@ -6,8 +6,10 @@
 
 - 앱 내장 WebView에서 `https://ceo.yogiyo.co.kr` 을 로그인된 상태로 열어 두고,
   그 페이지 안에서 `https://ceo-api.yogiyo.co.kr` 로 XHR(`withCredentials`)을 보낸다.
-  API 서버가 `Access-Control-Allow-Credentials: true`, `Allow-Origin: https://ceo.yogiyo.co.kr` 를 돌려주므로
-  쿠키 세션이 그대로 쓰인다. Authorization 헤더는 쓰지 않는다.
+  인증은 `Authorization: Bearer {accessToken}` 헤더. (HAR 를 sanitized 로 내보내면 이 헤더가 지워져 보이지 않는다.)
+  사이트는 로그인 후 토큰을 쿠키 `EXT_ACCESS_TOKEN`(도메인 `.yogiyo.co.kr`) 또는 localStorage 같은 이름에 두고,
+  만료되면 `/auth/token/refresh/` 로 새로 받는다. 앱은 요청마다 페이지에서 토큰을 읽어 붙인다.
+  쿠키만으로 호출하면 401.
 - 모든 메뉴/옵션 요청에 매장의 사업자번호(`company_number`)를 같이 보내야 한다.
   매장 목록 응답에 있으므로 앱 DB 의 플랫폼 매장 `extra` 에 저장해 쓴다 (기기 밖으로 나가지 않음).
 - 로그인 직후 공지 팝업이 1개 뜨지만, API 호출에는 영향이 없다.
