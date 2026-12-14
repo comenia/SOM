@@ -267,6 +267,8 @@ class StoreDetailViewModel(
     }
 
     fun moveToStore(platformStoreId: Long, targetStoreId: Long) = sync.moveToStore(platformStoreId, targetStoreId)
+
+    fun splitToNewStore(platformStoreId: Long) = sync.splitToNewStore(platformStoreId)
 }
 
 private fun PlatformItemEntity.toLink(key: String) = ItemLinkEntity(platformStoreId, kind, externalId, key)

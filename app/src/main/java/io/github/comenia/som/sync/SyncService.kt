@@ -168,8 +168,13 @@ class SyncService(
                 old.id
             }
             if (old?.storeId == null) {
-                // 백업에서 가져온 연결이 있으면 그대로, 없으면 이름이 비슷한 통합 매장에 연결, 그것도 없으면 새로 만든다
-                val stores = db.storeDao().getAll()
+                // 백업에서 가져온 연결이 있으면 그대로, 없으면 이름이 비슷한 통합 매장에 연결, 그것도 없으면 새로 만든다.
+                // 같은 플랫폼 매장이 이미 연결된 통합 매장은 후보에서 뺀다 (한 아이디에 매장이 여러 개일 때 섞이지 않게).
+                val taken = dao.getAll()
+                    .filter { it.platform == platform && it.id != id && it.storeId != null }
+                    .mapNotNull { it.storeId }
+                    .toSet()
+                val stores = db.storeDao().getAll().filter { it.id !in taken }
                 val fromBackup = backup.pendingStoreFor(platform, store.externalId)
                 val match = fromBackup?.let { name -> stores.firstOrNull { it.name == name } }
                     ?: NameMatcher.best(fromBackup ?: store.name, stores) { it.name }
@@ -264,8 +269,29 @@ class SyncService(
             block()
         }
 
-    /** 통합 매장 연결 변경 */
+    /**
+     * 통합 매장 연결 변경. 옮길 매장에 같은 플랫폼 매장이 이미 있으면 서로 자리를 바꾼다
+     * (한 통합 매장에 같은 플랫폼 매장이 둘이 되지 않게).
+     */
     fun moveToStore(platformStoreId: Long, storeId: Long) {
-        scope.launch { db.platformStoreDao().link(platformStoreId, storeId) }
+        scope.launch {
+            val dao = db.platformStoreDao()
+            val all = dao.getAll()
+            val moving = all.firstOrNull { it.id == platformStoreId } ?: return@launch
+            if (moving.storeId == storeId) return@launch
+            all.filter { it.storeId == storeId && it.platform == moving.platform && it.id != moving.id }
+                .forEach { dao.link(it.id, moving.storeId) }
+            dao.link(platformStoreId, storeId)
+        }
+    }
+
+    /** 플랫폼 매장을 지금 통합 매장에서 떼어 같은 이름의 새 통합 매장으로 옮긴다. */
+    fun splitToNewStore(platformStoreId: Long) {
+        scope.launch {
+            val ps = db.platformStoreDao().getAll().firstOrNull { it.id == platformStoreId } ?: return@launch
+            val storeId = db.storeDao().insert(StoreEntity(name = ps.name, createdAt = System.currentTimeMillis()))
+            db.platformStoreDao().link(platformStoreId, storeId)
+            refreshStore(storeId)
+        }
     }
 }

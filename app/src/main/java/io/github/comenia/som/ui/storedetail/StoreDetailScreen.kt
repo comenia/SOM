@@ -353,6 +353,25 @@ fun StoreDetailScreen(viewModel: StoreDetailViewModel, onBack: () -> Unit) {
             title = { Text("연결할 매장 선택", fontWeight = FontWeight.Bold) },
             text = {
                 Column {
+                    Text(
+                        "같은 플랫폼 매장이 이미 있는 곳으로 옮기면 두 매장의 자리를 서로 바꿔요.",
+                        fontSize = 13.sp,
+                        color = SomColors.TextWeak,
+                        modifier = Modifier.padding(bottom = 4.dp),
+                    )
+                    Text(
+                        "+ 새 매장으로 분리",
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = SomColors.Blue,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                viewModel.splitToNewStore(psId)
+                                moving = null
+                            }
+                            .padding(vertical = 14.dp),
+                    )
                     ui.allStores.forEach { store ->
                         Text(
                             store.name + if (store.id == ui.store?.id) " (현재)" else "",
