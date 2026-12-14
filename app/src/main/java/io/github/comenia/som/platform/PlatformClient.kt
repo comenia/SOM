@@ -90,6 +90,7 @@ interface PlatformClient {
         fun of(platform: Platform): PlatformClient? = when (platform) {
             Platform.BAEMIN -> BaeminClient
             Platform.COUPANG_EATS -> CoupangEatsClient
+            Platform.YOGIYO -> YogiyoClient
             Platform.DDANGYO -> DdangyoClient
             else -> null
         }

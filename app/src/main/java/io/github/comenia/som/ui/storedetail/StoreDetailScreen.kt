@@ -472,7 +472,7 @@ private fun SearchField(value: String, onChange: (String) -> Unit) {
         Icon(SomIcons.Search, contentDescription = null, tint = SomColors.TextSub, modifier = Modifier.size(18.dp))
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
             if (value.isEmpty()) {
-                Text("메뉴 검색 (초성 가능 ㅇㅁㄹㅋㄴ)", fontSize = 15.sp, color = SomColors.TextWeak, maxLines = 1)
+                Text("메뉴 검색 (초성 가능)", fontSize = 15.sp, color = SomColors.TextWeak, maxLines = 1)
             }
             BasicTextField(
                 value = value,

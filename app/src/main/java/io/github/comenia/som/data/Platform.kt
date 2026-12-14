@@ -4,7 +4,7 @@ package io.github.comenia.som.data
 enum class Platform(val displayName: String, val shortName: String, val supported: Boolean) {
     BAEMIN("배달의민족", "배민", true),
     COUPANG_EATS("쿠팡이츠", "쿠팡", true),
-    YOGIYO("요기요", "요기요", false),
+    YOGIYO("요기요", "요기요", true),
     DDANGYO("땡겨요", "땡겨요", true),
     NAVER("네이버 스마트플레이스", "네이버", false),
 }
