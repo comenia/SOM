@@ -30,9 +30,6 @@ object NaverClient : PlatformClient {
     @Volatile private var problem: String? = null
     override val lastCheckProblem: String? get() = problem
 
-    /** 네이버는 자동 입력한 비밀번호를 틀렸다고 하므로 아이디만 넣는다 */
-    override val autoFillPassword = false
-
     /** 휴대폰 화면(new-m.smartplace)으로 가면 API 가 달라서 PC 화면으로 연다 */
     override suspend fun prepare(session: WebSession) = session.useDesktopMode()
 
