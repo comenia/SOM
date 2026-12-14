@@ -63,6 +63,13 @@ val MIGRATION_2_3 = object : Migration(2, 3) {
     }
 }
 
+/** DB 3 → 4: 매장 숨김 */
+val MIGRATION_3_4 = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `store` ADD COLUMN `hidden` INTEGER NOT NULL DEFAULT 0")
+    }
+}
+
 @Database(
     entities = [
         PlatformAccountEntity::class,
@@ -71,7 +78,7 @@ val MIGRATION_2_3 = object : Migration(2, 3) {
         PlatformItemEntity::class,
         ItemLinkEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -85,7 +92,7 @@ abstract class AppDatabase : RoomDatabase() {
     companion object {
         fun create(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, "som.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                 .build()
     }
 }

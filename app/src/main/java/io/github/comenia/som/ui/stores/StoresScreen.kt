@@ -76,6 +76,7 @@ fun StoresScreen(
     onOpenStore: (Long) -> Unit,
 ) {
     val stores by viewModel.stores.collectAsStateWithLifecycle()
+    var showHidden by rememberSaveable { mutableStateOf(false) }
     val counts by viewModel.counts.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
     val update by viewModel.update.collectAsStateWithLifecycle()
@@ -167,14 +168,45 @@ fun StoresScreen(
                 contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 96.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                items(stores, key = { it.id }) { store ->
+                val shown = stores.filter { !it.hidden }
+                val hiddenStores = stores.filter { it.hidden }
+                items(shown, key = { it.id }) { store ->
                     StoreCard(
                         store = store,
                         counts = counts[store.id].orEmpty(),
                         onOpen = { onOpenStore(store.id) },
                         onRename = { renaming = store.id },
                         onDelete = { deleting = store.id },
+                        onToggleHidden = { viewModel.setHidden(store.id, true) },
                     )
+                }
+                if (hiddenStores.isNotEmpty()) {
+                    item(key = "hidden-toggle") {
+                        Text(
+                            if (showHidden) "숨긴 매장 접기" else "숨긴 매장 ${hiddenStores.size}개 보기",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = SomColors.Blue,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { showHidden = !showHidden }
+                                .padding(vertical = 12.dp),
+                        )
+                    }
+                    if (showHidden) {
+                        items(hiddenStores, key = { it.id }) { store ->
+                            StoreCard(
+                                store = store,
+                                counts = counts[store.id].orEmpty(),
+                                onOpen = { onOpenStore(store.id) },
+                                onRename = { renaming = store.id },
+                                onDelete = { deleting = store.id },
+                                onToggleHidden = { viewModel.setHidden(store.id, false) },
+                            )
+                        }
+                    }
                 }
                 item {
                     Text(
@@ -316,12 +348,16 @@ private fun StoreCard(
     onOpen: () -> Unit,
     onRename: () -> Unit,
     onDelete: () -> Unit,
+    onToggleHidden: () -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     SomCard(Modifier.clip(RoundedCornerShape(14.dp)).clickable(onClick = onOpen)) {
         Row(Modifier.padding(start = 16.dp, top = 14.dp, bottom = 14.dp, end = 4.dp)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(store.name, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = SomColors.Text)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(store.name, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = if (store.hidden) SomColors.TextSub else SomColors.Text)
+                    if (store.hidden) Pill("숨김", SomColors.HiddenBg, SomColors.Hidden, SomColors.Border)
+                }
                 if (counts.isEmpty()) {
                     Text("연결된 플랫폼이 없어요", fontSize = 13.sp, color = SomColors.TextSub)
                 } else {
@@ -352,6 +388,10 @@ private fun StoreCard(
                 }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }, containerColor = Color.White) {
                     DropdownMenuItem(text = { Text("이름 변경", fontSize = 15.sp) }, onClick = { menuOpen = false; onRename() })
+                    DropdownMenuItem(
+                        text = { Text(if (store.hidden) "다시 보이기" else "숨기기", fontSize = 15.sp) },
+                        onClick = { menuOpen = false; onToggleHidden() },
+                    )
                     DropdownMenuItem(
                         text = { Text("삭제", fontSize = 15.sp, color = SomColors.SoldOutText) },
                         onClick = { menuOpen = false; onDelete() },

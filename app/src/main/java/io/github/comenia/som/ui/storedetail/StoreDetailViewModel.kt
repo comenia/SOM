@@ -167,13 +167,14 @@ class StoreDetailViewModel(
         query,
         filter,
     ) { (store, platformStores, states, all), g, q, f ->
-        val linkedCount = platformStores.size
+        val menuLinked = platformStores.size
+        val optionLinked = platformStores.count { it.platform.hasOptions }
         fun matches(item: UnifiedItem, filter: ItemFilter) = when (filter) {
             ItemFilter.ALL -> true
             ItemFilter.SOLD_OUT -> item.anySoldOut
             ItemFilter.HIDDEN -> item.anyHidden
             ItemFilter.ON_SALE -> !item.anySoldOut && !item.anyHidden
-            ItemFilter.PARTIAL -> item.platformStoreIds.size < linkedCount
+            ItemFilter.PARTIAL -> item.platformStoreIds.size < if (item.kind == ItemKind.OPTION) optionLinked else menuLinked
         }
         fun select(list: List<UnifiedItem>) = list.filter { Hangul.matches(it.name, q) && matches(it, f) }
         fun counts(list: List<UnifiedItem>) = ItemFilter.entries.associateWith { filter -> list.count { matches(it, filter) } }

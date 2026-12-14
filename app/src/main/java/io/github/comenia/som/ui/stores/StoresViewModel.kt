@@ -43,6 +43,11 @@ class StoresViewModel(
 
     fun rename(id: Long, name: String) = viewModelScope.launch { repository.rename(id, name.trim()) }
 
+    fun setHidden(id: Long, hidden: Boolean) = viewModelScope.launch {
+        repository.setHidden(id, hidden)
+        message.value = if (hidden) "매장을 숨겼어요. 목록 맨 아래 '숨긴 매장 보기'에서 다시 꺼낼 수 있어요." else "매장을 다시 보이게 했어요."
+    }
+
     fun delete(id: Long) = viewModelScope.launch { repository.delete(id) }
 
     fun exportBackup(resolver: ContentResolver, uri: Uri) = viewModelScope.launch {

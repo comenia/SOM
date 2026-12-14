@@ -92,7 +92,7 @@ interface PlatformClient {
             Platform.COUPANG_EATS -> CoupangEatsClient
             Platform.YOGIYO -> YogiyoClient
             Platform.DDANGYO -> DdangyoClient
-            else -> null
+            Platform.NAVER -> NaverClient
         }
     }
 }

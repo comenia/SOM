@@ -15,6 +15,8 @@ class StoreRepository(private val db: AppDatabase) {
 
     suspend fun rename(id: Long, name: String) = dao.rename(id, name)
 
+    suspend fun setHidden(id: Long, hidden: Boolean) = dao.setHidden(id, hidden)
+
     /** 통합 매장을 지운다. 연결돼 있던 플랫폼 매장은 연결만 풀린다. */
     suspend fun delete(id: Long) = db.withTransaction {
         db.platformStoreDao().unlinkStore(id)

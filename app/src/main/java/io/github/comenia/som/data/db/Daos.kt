@@ -66,6 +66,9 @@ interface StoreDao {
     @Query("UPDATE store SET name = :name WHERE id = :id")
     suspend fun rename(id: Long, name: String)
 
+    @Query("UPDATE store SET hidden = :hidden WHERE id = :id")
+    suspend fun setHidden(id: Long, hidden: Boolean)
+
     @Query("DELETE FROM store WHERE id = :id")
     suspend fun delete(id: Long)
 }

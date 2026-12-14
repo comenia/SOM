@@ -78,6 +78,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.comenia.som.platform.ItemAction
 import io.github.comenia.som.sync.EntryStatus
 import io.github.comenia.som.sync.LoadState
+import io.github.comenia.som.data.ItemKind
 import io.github.comenia.som.sync.ProcessRun
 import io.github.comenia.som.ui.theme.SomColors
 import io.github.comenia.som.ui.theme.SomIcons
@@ -268,7 +269,7 @@ fun StoreDetailScreen(viewModel: StoreDetailViewModel, onBack: () -> Unit, onRec
                 items(items, key = { it.key }) { item ->
                     ItemCard(
                         item = item,
-                        platformStores = platformStores,
+                        platformStores = platformStores.forKind(item.kind),
                         selected = item.key in selection,
                         onClick = { viewModel.toggleSelect(item) },
                         onLongClick = { if (selecting) viewModel.toggleSelect(item) else detailKey = item.key },
@@ -351,7 +352,7 @@ fun StoreDetailScreen(viewModel: StoreDetailViewModel, onBack: () -> Unit, onRec
         } else {
             ItemDetailDialog(
                 item = item,
-                platformStores = platformStores,
+                platformStores = platformStores.forKind(item.kind),
                 onDetach = { psId -> viewModel.detach(item, psId) },
                 onMerge = {
                     viewModel.startMerge(item)
@@ -418,6 +419,10 @@ private fun dotColor(state: LoadState) = when (state) {
     else -> SomColors.Ok
 }
 
+/** 옵션 탭에서는 옵션을 지원하지 않는 플랫폼(네이버)을 뺀다 */
+private fun List<PlatformStoreStatus>.forKind(kind: ItemKind) =
+    if (kind == ItemKind.OPTION) filter { it.store.platform.hasOptions } else this
+
 @Composable
 private fun PlatformSummary(platformStores: List<PlatformStoreStatus>, expanded: Boolean, onToggle: () -> Unit) {
     val failed = platformStores.count { it.state is LoadState.Failed }
@@ -471,7 +476,7 @@ private fun PlatformDetailRow(ps: PlatformStoreStatus, onMove: () -> Unit, onRec
     val detail = when (val s = ps.state) {
         LoadState.Idle -> loaded
         LoadState.Loading -> "불러오는 중…"
-        is LoadState.Done -> "$loaded · 메뉴 ${s.menuCount} · 옵션 ${s.optionCount}"
+        is LoadState.Done -> "$loaded · 메뉴 ${s.menuCount}" + if (store.platform.hasOptions) " · 옵션 ${s.optionCount}" else " · 옵션 미지원"
         is LoadState.Failed -> "실패: ${s.message}"
     }
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {

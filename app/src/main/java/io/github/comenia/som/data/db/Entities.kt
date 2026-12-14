@@ -32,6 +32,8 @@ data class StoreEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val name: String,
     @ColumnInfo(name = "created_at") val createdAt: Long,
+    /** 숨긴 매장: 목록·앱 실행 시 불러오기에서 빠진다 */
+    @ColumnInfo(defaultValue = "0") val hidden: Boolean = false,
 )
 
 /** 플랫폼에서 불러온 매장. [storeId] 로 통합 매장에 연결된다 (연결 전에는 null). */

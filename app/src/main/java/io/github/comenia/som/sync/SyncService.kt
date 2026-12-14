@@ -204,7 +204,8 @@ class SyncService(
         if (launchRefreshDone) return
         launchRefreshDone = true
         scope.launch {
-            val all = db.storeDao().getAll()
+            // 숨긴 매장은 앱 실행 때 불러오지 않는다
+            val all = db.storeDao().getAll().filter { !it.hidden }
             all.forEach { refreshStore(it.id) }
         }
     }
