@@ -229,11 +229,11 @@ object NaverClient : PlatformClient {
         val flags = menuFlags["$business:${item.externalId}"]
         val bodies = when (action) {
             ItemAction.SOLD_OUT -> listOf(JSONObject().put("isTodaySoldOut", true))
-            // 네이버는 품절과 오늘품절이 따로라, 걸려 있는 것만 각각 푼다
-            ItemAction.RESTOCK -> buildList {
-                if (flags?.todaySoldOut != false) add(JSONObject().put("isTodaySoldOut", false))
-                if (flags?.soldOut == true) add(JSONObject().put("isSoldOut", false))
-            }
+            // 네이버: '품절'을 걸면 품절+오늘품절이 같이 켜지고 '품절'로 풀어야 한다.
+            // '오늘품절'만 걸렸으면 오늘품절로 푼다.
+            ItemAction.RESTOCK ->
+                if (flags?.soldOut == true) listOf(JSONObject().put("isSoldOut", false))
+                else listOf(JSONObject().put("isTodaySoldOut", false))
             ItemAction.HIDE -> listOf(JSONObject().put("isImp", false))
             ItemAction.SHOW -> listOf(JSONObject().put("isImp", true))
         }
