@@ -487,7 +487,7 @@ private fun PlatformDetailRow(ps: PlatformStoreStatus, onMove: () -> Unit, onRec
                 colors = ButtonDefaults.buttonColors(containerColor = SomColors.Blue, contentColor = Color.White),
                 contentPadding = PaddingValues(horizontal = 12.dp),
                 modifier = Modifier.height(36.dp),
-            ) { Text("계정 관리", fontSize = 13.sp) }
+            ) { Text("다시 연결", fontSize = 13.sp) }
         } else {
             OutlinedButton(
                 onClick = onMove,
