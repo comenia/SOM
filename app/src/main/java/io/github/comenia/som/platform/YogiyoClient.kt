@@ -27,14 +27,19 @@ object YogiyoClient : PlatformClient {
     @Volatile private var problem: String? = null
     override val lastCheckProblem: String? get() = problem
 
+    /** 화면 안에서 바뀌는 주소(SPA)는 웹뷰가 알려 주지 않으므로 페이지에서 직접 읽는다. */
+    private suspend fun liveHost(session: WebSession): String =
+        session.evaluate("location.host").trim('"').ifEmpty { session.currentHost }
+
     override suspend fun isLoginPage(session: WebSession): Boolean {
-        val host = session.currentHost
-        if (!host.endsWith("yogiyo.co.kr")) return false
-        if (session.currentUrl.contains("login", ignoreCase = true)) return true
-        return session.evaluate(
+        if (!liveHost(session).endsWith("yogiyo.co.kr")) return false
+        val passwordShown = session.evaluate(
             "(function(){var p=[].slice.call(document.querySelectorAll('input[type=password]'));" +
                 "return p.some(function(e){return !!(e.offsetWidth||e.offsetHeight||e.getClientRects().length);});})()",
         ) == "true"
+        if (!passwordShown) return false
+        // 비밀번호 칸이 남아 있어도 이미 로그인됐으면 로그인 화면이 아니다
+        return runCatching { vendors(session) }.isFailure
     }
 
     private suspend fun vendors(session: WebSession): JSONArray {
@@ -56,8 +61,9 @@ object YogiyoClient : PlatformClient {
     }
 
     override suspend fun isLoggedIn(session: WebSession): Boolean {
-        if (session.currentHost != "ceo.yogiyo.co.kr") {
-            problem = "요기요 사장님 화면이 아님 (${session.currentHost})"
+        val host = liveHost(session)
+        if (host != "ceo.yogiyo.co.kr") {
+            problem = "요기요 사장님 화면이 아님 ($host)"
             return false
         }
         return try {
