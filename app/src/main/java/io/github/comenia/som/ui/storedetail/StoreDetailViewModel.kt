@@ -32,7 +32,7 @@ data class PlatformStoreStatus(val store: PlatformStoreEntity, val state: LoadSt
 
 /** 한 플랫폼 매장에서 이 품목의 상태 */
 enum class ItemState(val label: String) {
-    MISSING("없음"), SOLD_OUT("품절"), PARTLY_SOLD_OUT("일부품절"), HIDDEN("숨김"), ON_SALE("판매중")
+    MISSING("없음"), SOLD_OUT("품절"), PARTLY_SOLD_OUT("일부품절"), HIDDEN("숨김"), PARTLY_HIDDEN("일부숨김"), ON_SALE("판매중")
 }
 
 /** 여러 플랫폼의 같은 품목을 하나로 묶은 것 */
@@ -60,6 +60,8 @@ data class UnifiedItem(
             mine.all { it.soldOut } -> ItemState.SOLD_OUT
             mine.any { it.soldOut } -> ItemState.PARTLY_SOLD_OUT
             mine.all { it.hidden } -> ItemState.HIDDEN
+            // 같은 플랫폼의 여러 옵션 그룹에 같은 옵션이 있고 일부만 숨겨진 경우
+            mine.any { it.hidden } -> ItemState.PARTLY_HIDDEN
             else -> ItemState.ON_SALE
         }
     }

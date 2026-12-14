@@ -584,7 +584,7 @@ private data class BadgeStyle(val bg: Color, val fg: Color, val border: Color)
 private fun styleOf(state: ItemState) = when (state) {
     ItemState.SOLD_OUT -> BadgeStyle(SomColors.SoldOutBg, SomColors.SoldOutText, SomColors.SoldOutBorder)
     ItemState.PARTLY_SOLD_OUT -> BadgeStyle(SomColors.PartlyBg, SomColors.PartlyText, SomColors.PartlyBorder)
-    ItemState.HIDDEN -> BadgeStyle(SomColors.HiddenBg, SomColors.Hidden, SomColors.Border)
+    ItemState.HIDDEN, ItemState.PARTLY_HIDDEN -> BadgeStyle(SomColors.HiddenBg, SomColors.Hidden, SomColors.Border)
     ItemState.ON_SALE -> BadgeStyle(SomColors.OnSaleBg, SomColors.OnSaleText, SomColors.OnSaleBorder)
     ItemState.MISSING -> BadgeStyle(Color.White, SomColors.TextWeak, SomColors.Border)
 }
@@ -842,7 +842,15 @@ private fun ItemDetailDialog(
                                 Text("이 플랫폼에는 없어요", fontSize = 13.sp, color = SomColors.TextSub)
                             } else {
                                 val names = mine.map { it.name }.distinct().joinToString(", ")
-                                val groups = mine.map { it.groupName }.filter { it.isNotEmpty() }.distinct().joinToString(", ")
+                                // 여러 그룹에 있으면 그룹마다 상태를 같이 보여 준다
+                                val groups = if (mine.size > 1) {
+                                    mine.joinToString(", ") { e ->
+                                        val st = if (e.soldOut) "품절" else if (e.hidden) "숨김" else "판매중"
+                                        "${e.groupName.ifEmpty { "그룹 없음" }}($st)"
+                                    }
+                                } else {
+                                    mine.map { it.groupName }.filter { it.isNotEmpty() }.distinct().joinToString(", ")
+                                }
                                 Text(names + if (mine.size > 1) " (${mine.size}개)" else "", fontSize = 15.sp)
                                 if (groups.isNotEmpty()) Text(groups, fontSize = 12.sp, color = SomColors.TextSub)
                             }
