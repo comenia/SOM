@@ -97,8 +97,16 @@ import java.util.Locale
  */
 @OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
-fun StoreDetailScreen(viewModel: StoreDetailViewModel, onBack: () -> Unit) {
+fun StoreDetailScreen(viewModel: StoreDetailViewModel, onBack: () -> Unit, onOpenAccounts: () -> Unit) {
     val ui by viewModel.ui.collectAsStateWithLifecycle()
+    // 계정 관리에 다녀오면 (다시 연결했을 수 있으니) 메뉴를 다시 불러온다
+    var wentToAccounts by rememberSaveable { mutableStateOf(false) }
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+        if (wentToAccounts) {
+            wentToAccounts = false
+            viewModel.refresh()
+        }
+    }
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var moving by rememberSaveable { mutableStateOf<Long?>(null) }
     val query by viewModel.query.collectAsStateWithLifecycle()
@@ -184,7 +192,15 @@ fun StoreDetailScreen(viewModel: StoreDetailViewModel, onBack: () -> Unit) {
                 Column(
                     Modifier.fillMaxWidth().background(Color.White).padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
                 ) {
-                    platformStores.forEach { ps -> PlatformDetailRow(ps, onMove = { moving = ps.store.id }) }
+                    platformStores.forEach { ps -> PlatformDetailRow(
+                            ps,
+                            onMove = { moving = ps.store.id },
+                            onOpenAccounts = {
+                                wentToAccounts = true
+                                onOpenAccounts()
+                            },
+                        )
+                    }
                 }
                 HorizontalDivider(color = SomColors.Line)
             }
@@ -448,7 +464,8 @@ private fun PlatformSummary(platformStores: List<PlatformStoreStatus>, expanded:
 }
 
 @Composable
-private fun PlatformDetailRow(ps: PlatformStoreStatus, onMove: () -> Unit) {
+private fun PlatformDetailRow(ps: PlatformStoreStatus, onMove: () -> Unit, onOpenAccounts: () -> Unit) {
+    val needsLogin = (ps.state as? LoadState.Failed)?.needsLogin == true
     val store = ps.store
     val loaded = store.itemsLoadedAt?.let { "불러옴 ${timeFormat.format(Date(it))}" } ?: "아직 불러오지 않음"
     val detail = when (val s = ps.state) {
@@ -463,13 +480,23 @@ private fun PlatformDetailRow(ps: PlatformStoreStatus, onMove: () -> Unit) {
             Text("${store.platform.displayName} · ${store.name}", fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(detail, fontSize = 12.sp, color = if (ps.state is LoadState.Failed) SomColors.SoldOutText else SomColors.TextSub)
         }
-        OutlinedButton(
-            onClick = onMove,
-            border = BorderStroke(1.dp, SomColors.Border),
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = SomColors.Blue),
-            contentPadding = PaddingValues(horizontal = 12.dp),
-            modifier = Modifier.height(36.dp),
-        ) { Text("연결 변경", fontSize = 13.sp) }
+        if (needsLogin) {
+            // 로그인이 풀린 경우: 바로 계정 관리로 가서 다시 연결
+            Button(
+                onClick = onOpenAccounts,
+                colors = ButtonDefaults.buttonColors(containerColor = SomColors.Blue, contentColor = Color.White),
+                contentPadding = PaddingValues(horizontal = 12.dp),
+                modifier = Modifier.height(36.dp),
+            ) { Text("계정 관리", fontSize = 13.sp) }
+        } else {
+            OutlinedButton(
+                onClick = onMove,
+                border = BorderStroke(1.dp, SomColors.Border),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = SomColors.Blue),
+                contentPadding = PaddingValues(horizontal = 12.dp),
+                modifier = Modifier.height(36.dp),
+            ) { Text("연결 변경", fontSize = 13.sp) }
+        }
     }
 }
 
