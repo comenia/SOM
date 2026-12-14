@@ -587,7 +587,7 @@ private fun FilterPill(label: String, selected: Boolean, onClick: () -> Unit) {
 private data class BadgeStyle(val bg: Color, val fg: Color, val border: Color)
 
 private fun styleOf(state: ItemState) = when (state) {
-    ItemState.SOLD_OUT -> BadgeStyle(SomColors.SoldOutBg, SomColors.SoldOutText, SomColors.SoldOutBorder)
+    ItemState.SOLD_OUT, ItemState.SOLD_OUT_HIDDEN -> BadgeStyle(SomColors.SoldOutBg, SomColors.SoldOutText, SomColors.SoldOutBorder)
     ItemState.PARTLY_SOLD_OUT -> BadgeStyle(SomColors.PartlyBg, SomColors.PartlyText, SomColors.PartlyBorder)
     ItemState.HIDDEN, ItemState.PARTLY_HIDDEN -> BadgeStyle(SomColors.HiddenBg, SomColors.Hidden, SomColors.Border)
     ItemState.ON_SALE -> BadgeStyle(SomColors.OnSaleBg, SomColors.OnSaleText, SomColors.OnSaleBorder)
@@ -604,7 +604,7 @@ private fun ItemCard(
     onLongClick: () -> Unit,
 ) {
     val overall = when (item.rank) {
-        0 -> ItemState.SOLD_OUT
+        0 -> if (item.anySoldOutAndHidden) ItemState.SOLD_OUT_HIDDEN else ItemState.SOLD_OUT
         1 -> ItemState.HIDDEN
         else -> ItemState.ON_SALE
     }
