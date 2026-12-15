@@ -40,6 +40,18 @@ object LoginScripts {
         })();
     """.trimIndent()
 
+    /** "로그인 상태 유지" 체크박스를 켠다. 결과: "OK" */
+    fun checkKeepLogin(): String = """
+        (function(){
+          [].slice.call(document.querySelectorAll('input[type=checkbox]')).forEach(function(c){
+            var lab = c.id ? document.querySelector('label[for="' + c.id + '"]') : null;
+            var text = ((lab && lab.innerText) || (c.parentElement && c.parentElement.innerText) || '') + ' ' + (c.id || '') + ' ' + (c.name || '');
+            if (/상태\s*유지|keep|nvlong/i.test(text) && !c.checked) { (lab || c).click(); }
+          });
+          return 'OK';
+        })();
+    """.trimIndent()
+
     /** 아이디(which="id") 또는 비밀번호(which="pw") 칸에 포커스. 결과: 칸의 현재 글자 수, 없으면 -1 */
     fun focusField(which: String): String = """
         (function(){

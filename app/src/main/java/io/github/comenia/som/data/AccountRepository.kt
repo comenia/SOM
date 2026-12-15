@@ -70,6 +70,9 @@ class AccountRepository(private val db: AppDatabase) {
         dao.get(id)?.let { CredentialCipher.decrypt(it.encryptedPassword) }
     }
 
+    /** 모든 플랫폼 매장 (계정별 로그인 상태 표시용) */
+    fun observePlatformStores() = db.platformStoreDao().observeAll()
+
     /** 계정 id → 연결된 플랫폼 매장 수 */
     fun observeStoreCounts(): kotlinx.coroutines.flow.Flow<Map<Long, Int>> =
         db.platformStoreDao().observeAll().map { list -> list.groupingBy { it.accountId }.eachCount() }

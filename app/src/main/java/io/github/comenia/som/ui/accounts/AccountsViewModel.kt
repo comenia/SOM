@@ -7,12 +7,37 @@ import io.github.comenia.som.data.AccountRepository
 import io.github.comenia.som.data.DuplicateAccountException
 import io.github.comenia.som.data.Platform
 import io.github.comenia.som.data.db.AccountSummary
+import io.github.comenia.som.sync.LoadState
+import io.github.comenia.som.sync.SyncService
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-class AccountsViewModel(private val repository: AccountRepository) : ViewModel() {
+/** 계정 관리 화면의 로그인 상태 (매장 화면의 로그인 확인 결과와 같은 값) */
+enum class AccountStatus { CHECKING, NEEDS_LOGIN, OK }
+
+class AccountsViewModel(
+    private val repository: AccountRepository,
+    sync: SyncService,
+) : ViewModel() {
+
+    /** 계정 id → 로그인 상태. 아직 확인한 적 없는 계정은 없음(연결된 매장 수로 표시). */
+    val statuses: StateFlow<Map<Long, AccountStatus>> =
+        combine(repository.observePlatformStores(), sync.loadStates) { stores, states ->
+            stores.groupBy { it.accountId }.mapNotNull { (accountId, list) ->
+                val s = list.mapNotNull { states[it.id] }
+                val status = when {
+                    s.any { it is LoadState.Failed && it.needsLogin } -> AccountStatus.NEEDS_LOGIN
+                    s.any { it == LoadState.Loading || it == LoadState.Checking } -> AccountStatus.CHECKING
+                    s.any { it == LoadState.LoggedIn || it is LoadState.Done } -> AccountStatus.OK
+                    else -> null
+                }
+                status?.let { accountId to it }
+            }.toMap()
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
 
     val accounts: StateFlow<List<AccountSummary>> = repository.observeAccounts()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())

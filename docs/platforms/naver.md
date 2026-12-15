@@ -4,7 +4,7 @@
 
 ## 연동 방식
 
-- 로그인: `nid.naver.com` (네이버 로그인). 자동입력 방지 문자·새 기기 확인이 나올 수 있어 화면에서 직접 마무리할 수 있게 둔다.
+- 로그인: `nid.naver.com` (네이버 로그인). 자동입력 방지 문자·새 기기 확인이 나올 수 있어 화면에서 직접 마무리할 수 있게 둔다. 자동 입력·키보드 입력·휴대폰용 로그인 화면 모두 2차 확인 뒤 거절되어, 아이디만 넣고(로그인 상태 유지 켬) 비밀번호는 PC 화면에서 직접 입력한다.
 - 매장 목록: `https://new.smartplace.naver.com` 페이지에서 같은 출처 `GET /api/refined-businesses`.
   응답 배열의 `bookingBusinesses[]` 중 `businessTypeId == 6`(음식점 주문)인 것이 매장. id = `bookingBusinessId`, 이름 = `serviceName`.
 - 메뉴 관리: `https://partner.booking.naver.com/bizes/{businessId}/options/groups` 페이지를 열고,

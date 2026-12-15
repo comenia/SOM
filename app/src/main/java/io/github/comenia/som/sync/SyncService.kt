@@ -94,6 +94,7 @@ class SyncService(
                 session.evaluate(LoginScripts.fillAndSubmit(account.loginId, password))
             } else {
                 _connectDetail.value = "아이디 자동 입력 — 비밀번호는 직접 입력해 주세요"
+                session.evaluate(LoginScripts.checkKeepLogin())
                 session.evaluate(LoginScripts.fillAndSubmit(account.loginId, null))
             }
             // 로그인 후 이동이 끝날 때까지 잠시 기다린다
@@ -166,7 +167,7 @@ class SyncService(
                     ?: return ConnectResult.Failed("아직 지원하지 않는 플랫폼이에요.")
                 _connectDetail.value = "매장 목록 불러오는 중"
                 val remote = withRetry { client.fetchStores(sessions.get(accountId)) }
-                saveStores(accountId, account.platform, remote)
+                saveStores(accountId, account.platform, remote).also { markLoggedIn(accountId) }
             } catch (e: TimeoutCancellationException) {
                 ConnectResult.Failed("응답이 없어요. 인터넷 연결을 확인해 주세요.")
             } catch (e: Exception) {
@@ -336,6 +337,13 @@ class SyncService(
         }
         setState(ps.id, state)
         return state
+    }
+
+    /** 연결(로그인)에 성공하면 그 계정 매장들의 "로그인 필요" 표시를 지운다 (계정 관리·매장 화면 함께). */
+    private suspend fun markLoggedIn(accountId: Long) {
+        db.platformStoreDao().forAccount(accountId).forEach {
+            if (_loadStates.value[it.id] !is LoadState.Done) setState(it.id, LoadState.LoggedIn)
+        }
     }
 
     private fun setState(platformStoreId: Long, state: LoadState) {

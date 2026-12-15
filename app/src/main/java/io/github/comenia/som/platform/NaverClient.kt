@@ -30,8 +30,11 @@ object NaverClient : PlatformClient {
     @Volatile private var problem: String? = null
     override val lastCheckProblem: String? get() = problem
 
-    /** 네이버는 키 입력 기록을 보므로 한 글자씩 쳐서 넣고, 로그인 상태 유지를 켠다 */
-    override val typeLogin = true
+    /**
+     * 네이버는 자동 입력·키 입력 모두 2차 확인 후 로그인이 거절되어,
+     * 아이디만 넣고(로그인 상태 유지 켬) 비밀번호는 사장님이 PC 화면에서 직접 입력한다.
+     */
+    override val autoFillPassword = false
 
     /** 휴대폰 화면(new-m.smartplace)으로 가면 API 가 달라서 PC 화면으로 연다 */
     override suspend fun prepare(session: WebSession) = session.useDesktopMode()
@@ -89,8 +92,6 @@ object NaverClient : PlatformClient {
         } catch (e: NotLoggedInException) {
             // 로그인 안 된 스마트플레이스 첫 화면은 로그인 화면으로 보내지 않으므로 직접 연다
             if (!isLoginPage(session)) {
-                // 계정 메뉴에서 고른 방식: 로그인 화면만 휴대폰용으로 열 수 있다 (로그인 후엔 다시 PC 화면)
-                if (io.github.comenia.som.data.LoginPrefs.naverMobileLogin) session.useMobileMode()
                 runCatching { session.load(loginUrl) }
                 runCatching { session.waitUntilSettled(timeoutMs = 15_000) }
             }

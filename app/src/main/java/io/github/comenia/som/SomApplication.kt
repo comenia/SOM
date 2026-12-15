@@ -11,11 +11,6 @@ import io.github.comenia.som.web.WebSessionManager
 
 /** 앱 전체에서 하나씩만 쓰는 객체를 보관한다. */
 class SomApplication : Application() {
-    override fun onCreate() {
-        super.onCreate()
-        io.github.comenia.som.data.LoginPrefs.init(this)
-    }
-
     val database by lazy { AppDatabase.create(this) }
     val accountRepository by lazy { AccountRepository(database) }
     val storeRepository by lazy { StoreRepository(database) }

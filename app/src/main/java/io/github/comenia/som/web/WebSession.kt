@@ -39,8 +39,6 @@ class WebSession(context: Context) {
     private val pending = ConcurrentHashMap<String, CompletableDeferred<HttpResult>>()
     @Volatile private var lastPageFinishedAt = 0L
     @Volatile private var loading = false
-    /** 웹뷰 기본(휴대폰) 사용자 에이전트 */
-    private val defaultUserAgent: String
 
     /** 현재 페이지 주소 (메인 스레드에서 갱신) */
     @Volatile var currentUrl: String = ""
@@ -60,7 +58,6 @@ class WebSession(context: Context) {
             setAcceptThirdPartyCookies(webView, true)
         }
         webView.addJavascriptInterface(Bridge(), BRIDGE_NAME)
-        defaultUserAgent = webView.settings.userAgentString.orEmpty()
         webView.webViewClient = object : WebViewClient() {
             override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
                 loading = true
@@ -189,11 +186,6 @@ class WebSession(context: Context) {
         val chrome = Regex("Chrome/[\\d.]+").find(current)?.value ?: "Chrome/124.0.0.0"
         settings.userAgentString =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) $chrome Safari/537.36"
-    }
-
-    /** 휴대폰 화면 모드(웹뷰 기본값)로 되돌린다. 바꾼 뒤 열리는 페이지부터 적용된다. */
-    suspend fun useMobileMode() = withContext(Dispatchers.Main) {
-        if (webView.settings.userAgentString != defaultUserAgent) webView.settings.userAgentString = defaultUserAgent
     }
 
     /** 다른 화면에 붙어 있던 웹뷰를 떼어낸다 (같은 웹뷰를 여러 화면에서 재사용). */
