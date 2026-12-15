@@ -48,8 +48,17 @@ object NaverClient : PlatformClient {
     private suspend fun livePath(session: WebSession): String =
         session.evaluate("location.pathname").trim('"')
 
+    /** 로그인 화면에 있다가 나온 뒤 아직 로그인 확인이 안 됨 */
+    @Volatile private var afterLogin = false
+    /** 로그인 직후 첫 확인 실패 시각 (0 = 아직 실패 없음) */
+    @Volatile private var afterLoginFailSince = 0L
+
+    /** 로그인 직후 이 시간 안에는 확인이 실패해도 로그인 화면을 다시 열지 않는다 (네이버가 넘어가는 중일 수 있음) */
+    private const val AFTER_LOGIN_GRACE_MS = 10_000L
+
     override suspend fun isLoginPage(session: WebSession): Boolean =
         liveHost(session).let { it == "nid.naver.com" || it.endsWith(".nid.naver.com") }
+            .also { if (it) { afterLogin = true; afterLoginFailSince = 0L } }
 
     // ───────── 로그인 확인 · 매장 목록 (스마트플레이스) ─────────
 
@@ -88,13 +97,22 @@ object NaverClient : PlatformClient {
                 PARTNER_HOST -> csrf(session).isNotEmpty()
                 // 휴대폰 화면 등 다른 스마트플레이스 화면이면 PC 화면에서 다시 확인한다
                 else -> if (isLoginPage(session)) false else businesses(session).let { true }
-            }.also { if (it) problem = null }
+            }.also { if (it) { problem = null; afterLogin = false } }
         } catch (e: NotLoggedInException) {
-            // 로그인 안 된 스마트플레이스 첫 화면은 로그인 화면으로 보내지 않으므로 직접 연다
-            if (!isLoginPage(session)) {
-                runCatching { session.load(loginUrl) }
-                runCatching { session.waitUntilSettled(timeoutMs = 15_000) }
+            // 로그인 안 된 스마트플레이스 첫 화면은 로그인 화면으로 보내지 않으므로 직접 연다.
+            // 단, 방금 로그인했다면 첫 실패부터 10초 동안은 다시 확인만 한다.
+            if (isLoginPage(session)) return false
+            if (afterLogin) {
+                val now = System.currentTimeMillis()
+                if (afterLoginFailSince == 0L) afterLoginFailSince = now
+                if (now - afterLoginFailSince < AFTER_LOGIN_GRACE_MS) {
+                    problem = "로그인 직후 다시 확인 중 (${problem ?: "응답 대기"})".takeIf { problem?.startsWith("로그인 직후") != true } ?: problem
+                    return false
+                }
+                afterLogin = false
             }
+            runCatching { session.load(loginUrl) }
+            runCatching { session.waitUntilSettled(timeoutMs = 15_000) }
             false
         } catch (e: Exception) {
             if (problem == null) problem = e.message

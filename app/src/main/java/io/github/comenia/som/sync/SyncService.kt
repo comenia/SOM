@@ -106,9 +106,17 @@ class SyncService(
         val deadline = System.currentTimeMillis() + waitForUserMs
         var tries = 0
         var skips = 0
+        var wasOnLoginPage = false
         while (true) {
             tries++
             if (!client.isLoginPage(session)) {
+                // 로그인 화면에서 막 벗어났으면 사이트가 다른 화면으로 넘어가는 게 끝날 때까지 기다린다
+                if (wasOnLoginPage) {
+                    wasOnLoginPage = false
+                    _connectDetail.value = "로그인 후 화면 이동 기다리는 중"
+                    delay(1_500)
+                    runCatching { session.waitUntilSettled(timeoutMs = 15_000) }
+                }
                 // 로그인 후 다른 화면(공지 등)에 있을 수 있으니 첫 화면으로 다시 간다
                 if (session.currentHost != android.net.Uri.parse(client.homeUrl).host) {
                     client.prepare(session)
@@ -125,6 +133,7 @@ class SyncService(
                 runCatching { session.waitUntilSettled(timeoutMs = 15_000) }
                 continue
             } else {
+                wasOnLoginPage = true
                 _connectDetail.value = "로그인 화면에서 기다리는 중"
             }
             if (System.currentTimeMillis() >= deadline) return false
