@@ -40,16 +40,31 @@ object LoginScripts {
         })();
     """.trimIndent()
 
-    /** "로그인 상태 유지" 체크박스를 켠다. 결과: "OK" */
-    fun checkKeepLogin(): String = """
-        (function(){
+    /**
+     * 새로 뜬 로그인 칸이면 아이디를 넣고 "로그인 상태 유지"를 켠 뒤 비밀번호 칸에 커서를 둔다 (비밀번호는 사장님이 입력).
+     * 한 번 처리한 칸은 표시해 두어 다시 건드리지 않는다 (사장님 입력 방해 안 함).
+     * 결과: "NEW"(새 칸 처리함), "SAME"(이미 처리한 칸), "NO_FORM"
+     */
+    fun fillIdForNewForm(loginId: String): String = """
+        (function(id){
+          $HELPERS
+          var f = fields(); if (!f) return 'NO_FORM';
+          if (f.pw.getAttribute('data-som-filled')) return 'SAME';
+          f.pw.setAttribute('data-som-filled', '1');
           [].slice.call(document.querySelectorAll('input[type=checkbox]')).forEach(function(c){
             var lab = c.id ? document.querySelector('label[for="' + c.id + '"]') : null;
             var text = ((lab && lab.innerText) || (c.parentElement && c.parentElement.innerText) || '') + ' ' + (c.id || '') + ' ' + (c.name || '');
             if (/상태\s*유지|keep|nvlong/i.test(text) && !c.checked) { (lab || c).click(); }
           });
-          return 'OK';
-        })();
+          if (f.id.value !== id) {
+            var d = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(f.id), 'value');
+            if (d && d.set) d.set.call(f.id, id); else f.id.value = id;
+            f.id.dispatchEvent(new Event('input', {bubbles:true}));
+            f.id.dispatchEvent(new Event('change', {bubbles:true}));
+          }
+          setTimeout(function(){ f.pw.focus(); }, 200);
+          return 'NEW';
+        })(${WebSession.q(loginId)});
     """.trimIndent()
 
     /** 아이디(which="id") 또는 비밀번호(which="pw") 칸에 포커스. 결과: 칸의 현재 글자 수, 없으면 -1 */

@@ -94,8 +94,7 @@ class SyncService(
                 session.evaluate(LoginScripts.fillAndSubmit(account.loginId, password))
             } else {
                 _connectDetail.value = "아이디 자동 입력 — 비밀번호는 직접 입력해 주세요"
-                session.evaluate(LoginScripts.checkKeepLogin())
-                session.evaluate(LoginScripts.fillAndSubmit(account.loginId, null))
+                session.evaluate(LoginScripts.fillIdForNewForm(account.loginId))
             }
             // 로그인 후 이동이 끝날 때까지 잠시 기다린다
             delay(3_000)
@@ -134,7 +133,14 @@ class SyncService(
                 continue
             } else {
                 wasOnLoginPage = true
-                _connectDetail.value = "로그인 화면에서 기다리는 중"
+                // 비밀번호를 직접 입력하는 플랫폼: 로그인 창이 다시 뜨면 아이디·로그인 상태 유지를 다시 채운다
+                if (!client.autoFillPassword && !client.typeLogin &&
+                    session.evaluate(LoginScripts.fillIdForNewForm(account.loginId)).trim('"') == "NEW"
+                ) {
+                    _connectDetail.value = "로그인 창이 다시 떠서 아이디를 다시 넣었어요 — 비밀번호를 입력해 주세요"
+                } else if (!_connectDetail.value.startsWith("로그인 창이 다시")) {
+                    _connectDetail.value = "로그인 화면에서 기다리는 중"
+                }
             }
             if (System.currentTimeMillis() >= deadline) return false
             delay(2_000)
