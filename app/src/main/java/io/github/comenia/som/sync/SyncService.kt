@@ -201,9 +201,10 @@ class SyncService(
     }
 
     /** 통합 매장에 연결된 모든 플랫폼 매장의 메뉴·옵션을 불러온다 (버튼/앱 실행 시). */
-    fun refreshStore(storeId: Long) {
+    fun refreshStore(storeId: Long, onlyAccountId: Long? = null) {
         scope.launch {
             val platformStores = db.platformStoreDao().forStore(storeId)
+                .filter { onlyAccountId == null || it.accountId == onlyAccountId }
             // 플랫폼끼리는 동시에 진행
             platformStores.forEach { ps -> launch { refreshPlatformStore(ps) } }
         }

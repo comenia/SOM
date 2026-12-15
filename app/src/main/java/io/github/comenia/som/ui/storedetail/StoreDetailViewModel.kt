@@ -199,6 +199,9 @@ class StoreDetailViewModel(
 
     fun refresh() = sync.refreshStore(storeId)
 
+    /** 이 매장에서 [accountId] 계정의 플랫폼 매장만 다시 불러온다 (다시 연결 후) */
+    fun refreshAccount(accountId: Long) = sync.refreshStore(storeId, onlyAccountId = accountId)
+
     fun toggleSelect(item: UnifiedItem) {
         if (selection.value.isEmpty()) selectMode.value = SelectMode.ACTION
         selection.update { if (item.key in it) it - item.key else it + item.key }

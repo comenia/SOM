@@ -101,11 +101,12 @@ import java.util.Locale
 fun StoreDetailScreen(viewModel: StoreDetailViewModel, onBack: () -> Unit, onReconnect: (accountId: Long) -> Unit) {
     val ui by viewModel.ui.collectAsStateWithLifecycle()
     // 다시 연결 화면에 다녀오면 메뉴를 다시 불러온다
-    var wentToAccounts by rememberSaveable { mutableStateOf(false) }
+    // 다시 연결한 계정 (돌아오면 그 계정의 플랫폼 매장만 다시 불러온다)
+    var reconnectedAccount by rememberSaveable { mutableStateOf<Long?>(null) }
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
-        if (wentToAccounts) {
-            wentToAccounts = false
-            viewModel.refresh()
+        reconnectedAccount?.let { accountId ->
+            reconnectedAccount = null
+            viewModel.refreshAccount(accountId)
         }
     }
     var tab by rememberSaveable { mutableIntStateOf(0) }
@@ -197,7 +198,7 @@ fun StoreDetailScreen(viewModel: StoreDetailViewModel, onBack: () -> Unit, onRec
                             ps,
                             onMove = { moving = ps.store.id },
                             onReconnect = {
-                                wentToAccounts = true
+                                reconnectedAccount = ps.store.accountId
                                 onReconnect(ps.store.accountId)
                             },
                         )
