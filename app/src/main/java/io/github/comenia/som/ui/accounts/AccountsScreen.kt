@@ -31,6 +31,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.comenia.som.data.LoginPrefs
 import io.github.comenia.som.data.Platform
 import io.github.comenia.som.data.db.AccountSummary
 import io.github.comenia.som.ui.components.AddFab
@@ -133,6 +134,8 @@ private fun AccountCard(
     onConnect: () -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
+    val isNaver = account.platform == Platform.NAVER
+    var naverMobile by remember { mutableStateOf(LoginPrefs.naverMobileLogin) }
     SomCard {
         Row(
             Modifier.padding(start = 16.dp, top = 14.dp, bottom = 14.dp, end = 4.dp),
@@ -146,6 +149,13 @@ private fun AccountCard(
                 }
                 Text(account.loginId, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = SomColors.Text)
                 if (account.alias.isNotEmpty()) Text(account.alias, fontSize = 13.sp, color = SomColors.TextSub)
+                if (isNaver) {
+                    Text(
+                        "로그인 화면: " + if (naverMobile) "폰용" else "PC용",
+                        fontSize = 12.sp,
+                        color = SomColors.TextSub,
+                    )
+                }
                 when {
                     !account.platform.supported -> Pill("연동 준비 중", SomColors.HiddenBg, SomColors.Hidden, SomColors.Border)
                     storeCount > 0 -> Pill("매장 ${storeCount}개 연결됨", SomColors.OnSaleBg, SomColors.OnSaleText, SomColors.OnSaleBorder)
@@ -161,6 +171,16 @@ private fun AccountCard(
                 }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }, containerColor = Color.White) {
                     DropdownMenuItem(text = { Text("수정", fontSize = 15.sp) }, onClick = { menuOpen = false; onEdit() })
+                    if (isNaver) {
+                        DropdownMenuItem(
+                            text = { Text(if (naverMobile) "로그인 화면을 PC용으로" else "로그인 화면을 폰용으로", fontSize = 15.sp) },
+                            onClick = {
+                                menuOpen = false
+                                naverMobile = !naverMobile
+                                LoginPrefs.naverMobileLogin = naverMobile
+                            },
+                        )
+                    }
                     DropdownMenuItem(
                         text = { Text("삭제", fontSize = 15.sp, color = SomColors.SoldOutText) },
                         onClick = { menuOpen = false; onDelete() },

@@ -73,6 +73,12 @@ interface PlatformClient {
      */
     val typeLogin: Boolean get() = false
 
+    /**
+     * 로그인 직후 나오는 건너뛸 수 있는 안내 화면(본인인증 권유 등)에서 누를 버튼 글자.
+     * 로그인을 기다리는 동안 이 글자의 버튼이 보이면 자동으로 누른다.
+     */
+    val skipButtonTexts: List<String> get() = emptyList()
+
     /** 첫 화면을 열기 전에 웹뷰를 준비한다 (예: 네이버는 PC 화면 모드) */
     suspend fun prepare(session: WebSession) {}
 

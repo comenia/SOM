@@ -89,6 +89,8 @@ object NaverClient : PlatformClient {
         } catch (e: NotLoggedInException) {
             // 로그인 안 된 스마트플레이스 첫 화면은 로그인 화면으로 보내지 않으므로 직접 연다
             if (!isLoginPage(session)) {
+                // 계정 메뉴에서 고른 방식: 로그인 화면만 휴대폰용으로 열 수 있다 (로그인 후엔 다시 PC 화면)
+                if (io.github.comenia.som.data.LoginPrefs.naverMobileLogin) session.useMobileMode()
                 runCatching { session.load(loginUrl) }
                 runCatching { session.waitUntilSettled(timeoutMs = 15_000) }
             }

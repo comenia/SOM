@@ -51,6 +51,26 @@ object LoginScripts {
         })();
     """.trimIndent()
 
+    /**
+     * 화면에 보이는 버튼·링크 중 글자가 [texts] 중 하나와 같은 것을 누른다 (본인인증 안내 "다음에 할게요" 등).
+     * 결과: "CLICKED", "NONE"
+     */
+    fun clickText(texts: List<String>): String = """
+        (function(texts){
+          function visible(e){ return !!(e.offsetWidth || e.offsetHeight || e.getClientRects().length); }
+          var all = [].slice.call(document.querySelectorAll('button, a, [role=button], span, div, p'));
+          var hits = all.filter(function(e){
+            return visible(e) && texts.indexOf((e.innerText || '').replace(/\s+/g, ' ').trim()) >= 0;
+          });
+          // 글자를 감싼 가장 안쪽 요소 대신 눌리는 바깥 요소(button/a)가 있으면 그것을 누른다
+          var el = hits.filter(function(e){ return !hits.some(function(o){ return o !== e && e.contains(o); }); })[0];
+          if (!el) return 'NONE';
+          var target = el.closest('button, a, [role=button]') || el;
+          target.click();
+          return 'CLICKED';
+        })(${org.json.JSONArray(texts)});
+    """.trimIndent()
+
     /** 로그인 버튼 누르기. 결과: "SUBMITTED", "NO_BUTTON" */
     fun submit(): String = """
         (function(){

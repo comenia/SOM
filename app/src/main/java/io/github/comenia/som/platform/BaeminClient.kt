@@ -31,6 +31,9 @@ object BaeminClient : PlatformClient {
     override suspend fun isLoginPage(session: WebSession): Boolean =
         Uri.parse(session.currentUrl).host == "biz-member.baemin.com"
 
+    /** 로그인 후 biz-member 의 본인인증 안내 화면 → "다음에 할게요" */
+    override val skipButtonTexts = listOf("다음에 할게요")
+
     /** 로그인 정보 확인. 403 이면 다른 service-channel 값으로 한 번 더 시도한다. */
     private suspend fun ownerNumber(session: WebSession): String {
         val order = listOf(channel) + channels.filter { it != channel }

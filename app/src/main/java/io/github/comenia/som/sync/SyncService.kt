@@ -104,15 +104,25 @@ class SyncService(
         // 자동 로그인 결과 확인, 안 되면 사장님이 화면에서 직접 처리할 때까지 기다린다
         val deadline = System.currentTimeMillis() + waitForUserMs
         var tries = 0
+        var skips = 0
         while (true) {
             tries++
             if (!client.isLoginPage(session)) {
                 // 로그인 후 다른 화면(공지 등)에 있을 수 있으니 첫 화면으로 다시 간다
                 if (session.currentHost != android.net.Uri.parse(client.homeUrl).host) {
+                    client.prepare(session)
                     runCatching { session.load(client.homeUrl) }
                 }
                 if (client.isLoggedIn(session)) return true
                 _connectDetail.value = "로그인 확인 ${tries}회째: ${client.lastCheckProblem ?: "확인 중"}"
+            } else if (client.skipButtonTexts.isNotEmpty() && skips < 3 &&
+                session.evaluate(LoginScripts.clickText(client.skipButtonTexts)).trim('"') == "CLICKED"
+            ) {
+                skips++
+                _connectDetail.value = "안내 화면 건너뜀 (${client.skipButtonTexts.first()})"
+                delay(2_000)
+                runCatching { session.waitUntilSettled(timeoutMs = 15_000) }
+                continue
             } else {
                 _connectDetail.value = "로그인 화면에서 기다리는 중"
             }
