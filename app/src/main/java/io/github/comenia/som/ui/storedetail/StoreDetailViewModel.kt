@@ -266,6 +266,9 @@ class StoreDetailViewModel(
 
     fun dismissProcess() = processor.dismiss()
 
+    /** 처리 결과에서 실패한 항목만 다시 처리 */
+    fun retryFailed() = processor.retryFailed()
+
     /** 품목에서 한 플랫폼 항목을 뺀다. 뺀 항목은 앞으로 자동으로도 묶이지 않는다. */
     fun detach(item: UnifiedItem, platformStoreId: Long) {
         val removed = item.entries.filter { it.platformStoreId == platformStoreId }

@@ -99,7 +99,7 @@ interface PlatformClient {
     suspend fun fetchItems(session: WebSession, externalStoreId: String, extra: String): List<RemoteItem>
 
     /**
-     * 항목 하나의 상태를 바꾼다. 통신 오류는 예외로 던진다 (3초 뒤 한 번 다시 시도함).
+     * 항목 하나의 상태를 바꾼다. 통신 오류는 예외로 던진다 (실패로 남김, 결과 창에서 다시 시도).
      * 이미 그 상태인지는 호출 전에 확인하므로, 여기서는 플랫폼마다 다른 사정만 처리한다.
      */
     suspend fun change(session: WebSession, ctx: ChangeContext, item: PlatformItemEntity, action: ItemAction): ChangeOutcome

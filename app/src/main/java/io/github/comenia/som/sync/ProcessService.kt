@@ -59,7 +59,7 @@ data class ProcessRun(
 /**
  * 품절/품절해제/숨김/숨김해제 처리.
  * - 플랫폼끼리는 동시에, 한 플랫폼 안에서는 1건씩 1~2초 간격으로 처리한다.
- * - 실패하면 3초 뒤 한 번 더 시도하고, 그래도 실패하면 실패로 남긴다.
+ * - 실패하면 다시 시도하지 않고 실패로 남긴다 (결과 창의 "실패한 항목 다시 시도"로 다시 처리).
  * - 끝나면 메뉴·옵션을 다시 불러와 실제로 바뀌었는지 확인한다.
  */
 class ProcessService(
@@ -101,6 +101,24 @@ class ProcessService(
                 }
             }
             _run.update { it?.copy(finished = true, verifying = false) }
+        }
+        return true
+    }
+
+    /** 끝난 처리에서 실패한 항목만 같은 동작으로 다시 처리한다. 다시 처리할 게 없으면 false. */
+    fun retryFailed(): Boolean {
+        val run = _run.value ?: return false
+        if (!run.finished) return false
+        val failed = run.entries.filter { it.status == EntryStatus.FAILED }
+        if (failed.isEmpty()) return false
+        scope.launch {
+            val items = failed.groupBy { it.platformStoreId }.flatMap { (psId, list) ->
+                // 확인용으로 다시 불러온 최신 상태로 처리한다 (이미 바뀌었으면 건너뜀)
+                val current = db.platformItemDao().forPlatformStore(psId).associateBy { "${it.kind}:${it.externalId}" }
+                list.mapNotNull { current["${it.kind}:${it.externalId}"] }
+            }
+            _run.value = null
+            start(run.storeId, run.action, items)
         }
         return true
     }
@@ -152,16 +170,16 @@ class ProcessService(
                 first = false
                 update(item) { it.copy(status = EntryStatus.RUNNING) }
                 val outcome = try {
-                    attempt { client.change(session, ctx, item, action) }
+                    client.change(session, ctx, item, action)
                 } catch (e: NotLoggedInException) {
                     // 로그인이 풀리면 나머지도 실패로 남긴다
                     items.filter { it === item || isWaiting(it) }
                         .forEach { setResult(it, EntryStatus.FAILED, "로그인이 풀렸어요. 계정 관리에서 '연결'을 눌러 주세요.") }
                     break
                 } catch (e: TimeoutCancellationException) {
-                    ChangeOutcome.Rejected("응답이 없어요 (2번 시도함)")
+                    ChangeOutcome.Rejected("응답이 없어요")
                 } catch (e: Exception) {
-                    ChangeOutcome.Rejected("${e.message ?: "알 수 없는 오류"} (2번 시도함)")
+                    ChangeOutcome.Rejected(e.message ?: "알 수 없는 오류")
                 }
                 when (outcome) {
                     ChangeOutcome.Done -> {
@@ -214,15 +232,4 @@ class ProcessService(
         }
         else -> null
     }
-
-    /** 통신 오류면 3초 뒤 한 번 더 시도한다. 로그인 문제는 바로 던진다. */
-    private suspend fun attempt(block: suspend () -> ChangeOutcome): ChangeOutcome =
-        try {
-            block()
-        } catch (e: NotLoggedInException) {
-            throw e
-        } catch (e: Exception) {
-            delay(3_000)
-            block()
-        }
 }

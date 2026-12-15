@@ -338,6 +338,7 @@ fun StoreDetailScreen(viewModel: StoreDetailViewModel, onBack: () -> Unit, onRec
             ProcessSheet(
                 run = run,
                 onHide = { processHidden = true },
+                onRetryFailed = { viewModel.retryFailed() },
                 onClose = {
                     viewModel.dismissProcess()
                     processHidden = false
@@ -715,7 +716,7 @@ private fun processTitle(run: ProcessRun): String = when {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ProcessSheet(run: ProcessRun, onHide: () -> Unit, onClose: () -> Unit) {
+private fun ProcessSheet(run: ProcessRun, onHide: () -> Unit, onRetryFailed: () -> Unit, onClose: () -> Unit) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val order = listOf(EntryStatus.FAILED, EntryStatus.RUNNING, EntryStatus.WAITING, EntryStatus.DONE, EntryStatus.SKIPPED)
     val sorted = run.entries.sortedBy { order.indexOf(it.status) }
@@ -796,6 +797,14 @@ private fun ProcessSheet(run: ProcessRun, onHide: () -> Unit, onClose: () -> Uni
                     color = SomColors.NoticeText,
                     modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(SomColors.NoticeBg).padding(12.dp),
                 )
+            }
+            if (run.finished && run.failedCount > 0) {
+                Button(
+                    onClick = onRetryFailed,
+                    colors = ButtonDefaults.buttonColors(containerColor = SomColors.SoldOutText),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                ) { Text("실패한 ${run.failedCount}개 다시 시도", fontSize = 16.sp, fontWeight = FontWeight.Bold) }
             }
             Button(
                 onClick = if (run.finished) onClose else onHide,
