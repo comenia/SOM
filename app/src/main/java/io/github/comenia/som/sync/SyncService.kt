@@ -203,8 +203,15 @@ class SyncService(
     /** 통합 매장에 연결된 모든 플랫폼 매장의 메뉴·옵션을 불러온다 (버튼/앱 실행 시). */
     fun refreshStore(storeId: Long, onlyAccountId: Long? = null) {
         scope.launch {
-            val platformStores = db.platformStoreDao().forStore(storeId)
+            var platformStores = db.platformStoreDao().forStore(storeId)
                 .filter { onlyAccountId == null || it.accountId == onlyAccountId }
+            if (onlyAccountId != null) {
+                // 다시 연결 후: 오늘(오전 7시 이후) 이미 불러온 매장은 다시 불러오지 않고 로그인만 확인한다
+                val since = dailyLoadThreshold(System.currentTimeMillis())
+                val (due, fresh) = platformStores.partition { (it.itemsLoadedAt ?: 0L) < since }
+                if (fresh.isNotEmpty()) launch { checkLogin(onlyAccountId, fresh) }
+                platformStores = due
+            }
             // 플랫폼끼리는 동시에 진행
             platformStores.forEach { ps -> launch { refreshPlatformStore(ps) } }
         }
