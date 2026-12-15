@@ -67,6 +67,12 @@ interface PlatformClient {
      */
     val autoFillPassword: Boolean get() = true
 
+    /**
+     * 값을 한 번에 채우지 않고 키보드로 한 글자씩 친 것처럼 입력할지.
+     * 네이버처럼 키 입력 기록으로 자동 입력을 가려내는 사이트용.
+     */
+    val typeLogin: Boolean get() = false
+
     /** 첫 화면을 열기 전에 웹뷰를 준비한다 (예: 네이버는 PC 화면 모드) */
     suspend fun prepare(session: WebSession) {}
 

@@ -30,6 +30,9 @@ object NaverClient : PlatformClient {
     @Volatile private var problem: String? = null
     override val lastCheckProblem: String? get() = problem
 
+    /** 네이버는 키 입력 기록을 보므로 한 글자씩 쳐서 넣고, 로그인 상태 유지를 켠다 */
+    override val typeLogin = true
+
     /** 휴대폰 화면(new-m.smartplace)으로 가면 API 가 달라서 PC 화면으로 연다 */
     override suspend fun prepare(session: WebSession) = session.useDesktopMode()
 

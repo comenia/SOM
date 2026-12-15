@@ -157,6 +157,25 @@ class WebSession(context: Context) {
     }
 
     /**
+     * 지금 포커스된 입력칸에 [text] 를 키보드로 한 글자씩 누른 것처럼 넣는다 (진짜 키 이벤트).
+     * 웹뷰가 화면에 붙어 있어야 한다. 키로 칠 수 없는 글자가 있거나 화면에 없으면 false.
+     */
+    suspend fun typeText(text: String): Boolean {
+        val events = withContext(Dispatchers.Main) {
+            if (!webView.isAttachedToWindow) return@withContext null
+            android.view.KeyCharacterMap.load(android.view.KeyCharacterMap.VIRTUAL_KEYBOARD)
+                .getEvents(text.toCharArray())
+        } ?: return false
+        withContext(Dispatchers.Main) { webView.requestFocus() }
+        for (event in events) {
+            withContext(Dispatchers.Main) { webView.dispatchKeyEvent(android.view.KeyEvent(event)) }
+            // 사람이 치는 것처럼 키마다 조금씩 쉰다
+            delay(if (event.action == android.view.KeyEvent.ACTION_UP) kotlin.random.Random.nextLong(40, 120) else 15)
+        }
+        return true
+    }
+
+    /**
      * PC 화면으로 보이게 사용자 에이전트를 바꾼다 (모바일 화면으로 보내 버리는 사이트용).
      * 이미 PC 모드면 아무것도 안 한다. 바꾼 뒤 열리는 페이지부터 적용된다.
      */

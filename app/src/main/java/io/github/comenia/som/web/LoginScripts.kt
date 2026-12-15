@@ -3,6 +3,72 @@ package io.github.comenia.som.web
 /** 로그인 화면 자동 입력용 스크립트. 사이트별 화면 구조를 몰라도 동작하도록 일반적인 방법을 쓴다. */
 object LoginScripts {
 
+    private const val HELPERS = """
+          function visible(e){ return !!(e.offsetWidth || e.offsetHeight || e.getClientRects().length); }
+          function fields(){
+            var pwEl = [].slice.call(document.querySelectorAll('input[type=password]')).filter(visible)[0];
+            if (!pwEl) return null;
+            var texts = [].slice.call(document.querySelectorAll('input')).filter(function(e){
+              var t = (e.getAttribute('type') || 'text').toLowerCase();
+              return visible(e) && (t === 'text' || t === 'email' || t === 'tel');
+            });
+            var before = texts.filter(function(e){ return e.compareDocumentPosition(pwEl) & Node.DOCUMENT_POSITION_FOLLOWING; });
+            var idEl = before.length ? before[before.length - 1] : texts[0];
+            return idEl ? {id: idEl, pw: pwEl} : null;
+          }
+    """
+
+    /**
+     * 키 입력 로그인 준비: 아이디·비밀번호 칸을 비우고, "로그인 상태 유지"를 켠다.
+     * 결과: "OK", "NO_FORM"
+     */
+    fun prepareTyping(): String = """
+        (function(){
+          $HELPERS
+          var f = fields(); if (!f) return 'NO_FORM';
+          [f.id, f.pw].forEach(function(el){
+            var d = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value');
+            if (d && d.set) d.set.call(el, ''); else el.value = '';
+            el.dispatchEvent(new Event('input', {bubbles:true}));
+          });
+          [].slice.call(document.querySelectorAll('input[type=checkbox]')).forEach(function(c){
+            var lab = c.id ? document.querySelector('label[for="' + c.id + '"]') : null;
+            var text = ((lab && lab.innerText) || (c.parentElement && c.parentElement.innerText) || '') + ' ' + (c.id || '') + ' ' + (c.name || '');
+            if (/상태\s*유지|keep|nvlong/i.test(text) && !c.checked) { (lab || c).click(); }
+          });
+          return 'OK';
+        })();
+    """.trimIndent()
+
+    /** 아이디(which="id") 또는 비밀번호(which="pw") 칸에 포커스. 결과: 칸의 현재 글자 수, 없으면 -1 */
+    fun focusField(which: String): String = """
+        (function(){
+          $HELPERS
+          var f = fields(); if (!f) return -1;
+          var el = f[${WebSession.q(which)}];
+          el.focus(); el.click();
+          return (el.value || '').length;
+        })();
+    """.trimIndent()
+
+    /** 로그인 버튼 누르기. 결과: "SUBMITTED", "NO_BUTTON" */
+    fun submit(): String = """
+        (function(){
+          $HELPERS
+          var f = fields();
+          var scope = (f && f.pw.form) || document;
+          var btn = scope.querySelector('button[type=submit], input[type=submit]');
+          if (!btn) {
+            btn = [].slice.call(document.querySelectorAll('button, a, div[role=button]')).filter(function(b){
+              return visible(b) && /^\s*로그인\s*$/.test(b.innerText || b.value || '');
+            })[0];
+          }
+          if (!btn) return 'NO_BUTTON';
+          setTimeout(function(){ btn.click(); }, 300);
+          return 'SUBMITTED';
+        })();
+    """.trimIndent()
+
     /**
      * 비밀번호 칸과 그 앞의 아이디 칸을 찾아 값을 넣고 로그인 버튼을 누른다.
      * React 등에서 입력이 인식되도록 값 setter 와 input/change 이벤트를 사용한다.

@@ -86,7 +86,9 @@ class SyncService(
         if (client.isLoggedIn(session)) return true
 
         if (client.isLoginPage(session)) {
-            if (client.autoFillPassword) {
+            if (client.typeLogin && typeLogin(session, account.loginId, accounts.decryptPassword(accountId).orEmpty())) {
+                // 키 입력으로 처리함
+            } else if (client.autoFillPassword) {
                 _connectDetail.value = "아이디·비밀번호 자동 입력"
                 val password = accounts.decryptPassword(accountId).orEmpty()
                 session.evaluate(LoginScripts.fillAndSubmit(account.loginId, password))
@@ -117,6 +119,28 @@ class SyncService(
             if (System.currentTimeMillis() >= deadline) return false
             delay(2_000)
         }
+    }
+
+    /**
+     * 아이디·비밀번호를 키보드로 한 글자씩 쳐서 넣고 로그인 버튼을 누른다.
+     * 웹뷰가 화면에 없거나 키로 칠 수 없는 글자가 있으면 false (일반 자동 입력으로 넘어감).
+     */
+    private suspend fun typeLogin(session: WebSession, loginId: String, password: String): Boolean {
+        if (session.evaluate(LoginScripts.prepareTyping()).trim('"') != "OK") return false
+        _connectDetail.value = "아이디 입력 중"
+        session.evaluate(LoginScripts.focusField("id"))
+        delay(300)
+        if (!session.typeText(loginId)) return false
+        if (session.evaluate(LoginScripts.focusField("id")).trim('"').toIntOrNull() != loginId.length) return false
+        _connectDetail.value = "비밀번호 입력 중"
+        session.evaluate(LoginScripts.focusField("pw"))
+        delay(300)
+        if (!session.typeText(password)) return false
+        if (session.evaluate(LoginScripts.focusField("pw")).trim('"').toIntOrNull() != password.length) return false
+        delay(400)
+        _connectDetail.value = "로그인 버튼 누름"
+        session.evaluate(LoginScripts.submit())
+        return true
     }
 
     /** 로그인 후 플랫폼 매장 목록을 불러와 저장하고, 통합 매장에 자동 연결한다. */
