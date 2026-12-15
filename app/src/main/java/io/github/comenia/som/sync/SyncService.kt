@@ -27,6 +27,10 @@ import kotlinx.coroutines.sync.withLock
 sealed interface LoadState {
     data object Idle : LoadState
     data object Loading : LoadState
+    /** 오늘 이미 불러와서 로그인만 확인하는 중 */
+    data object Checking : LoadState
+    /** 오늘 이미 불러왔고 로그인도 확인됨 (메뉴는 저장된 것을 보여 줌) */
+    data object LoggedIn : LoadState
     data class Done(val menuCount: Int, val optionCount: Int) : LoadState
     data class Failed(val message: String, val needsLogin: Boolean) : LoadState
 }
@@ -205,15 +209,46 @@ class SyncService(
         }
     }
 
-    /** 앱 실행 후 1회: 모든 연결된 매장을 불러온다. */
+    /**
+     * 앱 실행 후 1회.
+     * - 오늘(오전 7시 기준) 아직 안 불러온 플랫폼 매장: 메뉴·옵션을 전부 불러온다.
+     * - 이미 불러온 매장: 메뉴는 저장된 것을 쓰고 로그인 상태만 확인한다.
+     * 숨긴 매장은 둘 다 하지 않는다. 새로고침 버튼은 시간과 상관없이 전부 불러온다.
+     */
     fun refreshAllOnLaunch() {
         if (launchRefreshDone) return
         launchRefreshDone = true
         scope.launch {
-            // 숨긴 매장은 앱 실행 때 불러오지 않는다
-            val all = db.storeDao().getAll().filter { !it.hidden }
-            all.forEach { refreshStore(it.id) }
+            val visible = db.storeDao().getAll().filter { !it.hidden }.map { it.id }.toSet()
+            val all = db.platformStoreDao().getAll().filter { it.storeId in visible }
+            val since = dailyLoadThreshold(System.currentTimeMillis())
+            val (due, fresh) = all.partition { (it.itemsLoadedAt ?: 0L) < since }
+            due.forEach { ps -> launch { refreshPlatformStore(ps) } }
+            // 로그인 확인은 계정마다 한 번 (같은 계정의 매장은 결과를 같이 쓴다)
+            fresh.groupBy { it.accountId }.forEach { (accountId, stores) ->
+                launch { checkLogin(accountId, stores) }
+            }
         }
+    }
+
+    /** 메뉴는 안 불러오고 로그인 상태만 확인해 연결 상태 점을 갱신한다. */
+    private suspend fun checkLogin(accountId: Long, stores: List<PlatformStoreEntity>) {
+        val client = PlatformClient.of(stores.first().platform) ?: return
+        stores.forEach { setState(it.id, LoadState.Checking) }
+        val ok = sessions.lock(accountId).withLock {
+            try {
+                val session = sessions.get(accountId)
+                client.isLoggedIn(session) || ensureLoggedIn(accountId, waitForUserMs = 0)
+            } catch (e: Exception) {
+                false
+            }
+        }
+        val state = if (ok) {
+            LoadState.LoggedIn
+        } else {
+            LoadState.Failed("로그인이 필요해요. 계정 관리에서 '연결'을 눌러 주세요.", needsLogin = true)
+        }
+        stores.forEach { setState(it.id, state) }
     }
 
     /** 플랫폼 매장 하나의 메뉴·옵션을 다시 불러와 저장한다 (처리 후 확인에도 사용). */
@@ -301,4 +336,12 @@ class SyncService(
             refreshStore(storeId)
         }
     }
+}
+
+/** 하루 1번 자동 불러오기 기준 시각: 오늘 오전 7시 (지금이 7시 전이면 어제 오전 7시) */
+fun dailyLoadThreshold(now: Long, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): Long {
+    val time = java.time.Instant.ofEpochMilli(now).atZone(zone)
+    var at = time.toLocalDate().atTime(7, 0).atZone(zone)
+    if (time.isBefore(at)) at = at.minusDays(1)
+    return at.toInstant().toEpochMilli()
 }

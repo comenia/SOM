@@ -415,7 +415,7 @@ private val timeFormat = SimpleDateFormat("M/d HH:mm", Locale.KOREA)
 
 private fun dotColor(state: LoadState) = when (state) {
     is LoadState.Failed -> SomColors.SoldOut
-    LoadState.Loading -> SomColors.Warn
+    LoadState.Loading, LoadState.Checking -> SomColors.Warn
     else -> SomColors.Ok
 }
 
@@ -426,7 +426,7 @@ private fun List<PlatformStoreStatus>.forKind(kind: ItemKind) =
 @Composable
 private fun PlatformSummary(platformStores: List<PlatformStoreStatus>, expanded: Boolean, onToggle: () -> Unit) {
     val failed = platformStores.count { it.state is LoadState.Failed }
-    val loading = platformStores.count { it.state is LoadState.Loading }
+    val loading = platformStores.count { it.state is LoadState.Loading || it.state is LoadState.Checking }
     val status = when {
         expanded -> "접기"
         failed > 0 -> "실패 $failed"
@@ -476,6 +476,8 @@ private fun PlatformDetailRow(ps: PlatformStoreStatus, onMove: () -> Unit, onRec
     val detail = when (val s = ps.state) {
         LoadState.Idle -> loaded
         LoadState.Loading -> "불러오는 중…"
+        LoadState.Checking -> "$loaded · 로그인 확인 중…"
+        LoadState.LoggedIn -> "$loaded · 로그인 확인됨"
         is LoadState.Done -> "$loaded · 메뉴 ${s.menuCount}" + if (store.platform.hasOptions) " · 옵션 ${s.optionCount}" else " · 옵션 미지원"
         is LoadState.Failed -> "실패: ${s.message}"
     }
