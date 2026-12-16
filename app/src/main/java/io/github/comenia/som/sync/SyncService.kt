@@ -105,6 +105,8 @@ class SyncService(
         val deadline = System.currentTimeMillis() + waitForUserMs
         var tries = 0
         var skips = 0
+        // 안내 화면("다음에 할게요")을 누른 시각. 누른 뒤 10초 동안은 기다릴 시간이 없어도(앱 시작 시) 다시 확인한다
+        var skippedAt = 0L
         var wasOnLoginPage = false
         while (true) {
             tries++
@@ -127,6 +129,7 @@ class SyncService(
                 session.evaluate(LoginScripts.clickText(client.skipButtonTexts)).trim('"') == "CLICKED"
             ) {
                 skips++
+                skippedAt = System.currentTimeMillis()
                 _connectDetail.value = "안내 화면 건너뜀 (${client.skipButtonTexts.first()})"
                 delay(2_000)
                 runCatching { session.waitUntilSettled(timeoutMs = 15_000) }
@@ -142,7 +145,8 @@ class SyncService(
                     _connectDetail.value = "로그인 화면에서 기다리는 중"
                 }
             }
-            if (System.currentTimeMillis() >= deadline) return false
+            val now = System.currentTimeMillis()
+            if (now >= deadline && now - skippedAt >= AFTER_SKIP_GRACE_MS) return false
             delay(2_000)
         }
     }
@@ -352,6 +356,11 @@ class SyncService(
         }
         setState(ps.id, state)
         return state
+    }
+
+    private companion object {
+        /** 안내 화면을 건너뛴 뒤 화면이 넘어가길 기다리며 다시 확인하는 시간 */
+        const val AFTER_SKIP_GRACE_MS = 10_000L
     }
 
     /** 연결(로그인)에 성공하면 그 계정 매장들의 "로그인 필요" 표시를 지운다 (계정 관리·매장 화면 함께). */

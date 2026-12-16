@@ -15,7 +15,7 @@ android {
         targetSdk = 36
         // GitHub Actions 실행 번호를 버전 코드로 써서, 새 빌드가 항상 이전 빌드보다 높게 한다.
         versionCode = providers.environmentVariable("GITHUB_RUN_NUMBER").orNull?.toIntOrNull() ?: 1
-        versionName = "0.19.0"
+        versionName = "0.19.1"
     }
 
     // 정식 서명 키: GitHub Secrets 에서 CI가 파일로 풀어 경로를 넘겨준다. 키 파일은 저장소에 넣지 않는다.
