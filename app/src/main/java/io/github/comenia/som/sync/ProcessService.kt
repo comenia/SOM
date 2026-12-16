@@ -155,7 +155,8 @@ class ProcessService(
                 false
             }
             if (!loggedIn) {
-                items.forEach { setResult(it, EntryStatus.FAILED, "로그인이 필요해요. 계정 관리에서 '연결'을 눌러 주세요.") }
+                val message = sync.loginNeededMessage(ps.accountId)
+                items.forEach { setResult(it, EntryStatus.FAILED, message) }
                 return
             }
             val ctx = ChangeContext(ps.externalId, ps.extra)

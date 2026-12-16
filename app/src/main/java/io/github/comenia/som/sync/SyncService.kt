@@ -73,7 +73,21 @@ class SyncService(
      * @param waitForUserMs 자동 로그인이 안 될 때 사장님이 직접 로그인하기를 기다리는 시간
      * @return 로그인 성공 여부
      */
+    /** 계정별 마지막 로그인 실패 이유 (실패 문구에 붙여 보여준다) */
+    private val loginProblems = java.util.concurrent.ConcurrentHashMap<Long, String>()
+
+    /** "로그인이 필요해요 …" 실패 문구. 마지막 로그인 실패 이유가 있으면 끝에 붙인다. */
+    fun loginNeededMessage(accountId: Long): String =
+        "로그인이 필요해요. 계정 관리에서 '연결'을 눌러 주세요." +
+            (loginProblems[accountId]?.let { " ($it)" } ?: "")
+
     suspend fun ensureLoggedIn(accountId: Long, waitForUserMs: Long): Boolean {
+        val ok = ensureLoggedInInner(accountId, waitForUserMs)
+        if (ok) loginProblems.remove(accountId)
+        return ok
+    }
+
+    private suspend fun ensureLoggedInInner(accountId: Long, waitForUserMs: Long): Boolean {
         val account = db.platformAccountDao().get(accountId) ?: return false
         val client = PlatformClient.of(account.platform) ?: return false
         val session = sessions.get(accountId)
@@ -85,13 +99,17 @@ class SyncService(
         _connectDetail.value = "로그인 상태 확인 중"
         if (client.isLoggedIn(session)) return true
 
+        // 자동 로그인 버튼을 누른 시각. 누른 뒤 10초 동안은 기다릴 시간이 없어도(앱 시작 시) 다시 확인한다
+        var autoSubmittedAt = 0L
         if (client.isLoginPage(session)) {
             if (client.typeLogin && typeLogin(session, account.loginId, accounts.decryptPassword(accountId).orEmpty())) {
                 // 키 입력으로 처리함
+                autoSubmittedAt = System.currentTimeMillis()
             } else if (client.autoFillPassword) {
                 _connectDetail.value = "아이디·비밀번호 자동 입력"
                 val password = accounts.decryptPassword(accountId).orEmpty()
                 session.evaluate(LoginScripts.fillAndSubmit(account.loginId, password))
+                autoSubmittedAt = System.currentTimeMillis()
             } else {
                 _connectDetail.value = "아이디 자동 입력 — 비밀번호는 직접 입력해 주세요"
                 session.evaluate(LoginScripts.fillIdForNewForm(account.loginId))
@@ -146,7 +164,13 @@ class SyncService(
                 }
             }
             val now = System.currentTimeMillis()
-            if (now >= deadline && now - skippedAt >= AFTER_SKIP_GRACE_MS) return false
+            if (now >= deadline && now - maxOf(skippedAt, autoSubmittedAt) >= AFTER_AUTO_GRACE_MS) {
+                loginProblems[accountId] = when {
+                    wasOnLoginPage -> "로그인 화면에서 멈춤"
+                    else -> client.lastCheckProblem ?: "로그인 확인 실패"
+                }
+                return false
+            }
             delay(2_000)
         }
     }
@@ -302,13 +326,14 @@ class SyncService(
                 val session = sessions.get(accountId)
                 client.isLoggedIn(session) || ensureLoggedIn(accountId, waitForUserMs = 0)
             } catch (e: Exception) {
+                loginProblems[accountId] = e.message ?: "로그인 확인 중 오류"
                 false
             }
         }
         val state = if (ok) {
             LoadState.LoggedIn
         } else {
-            LoadState.Failed("로그인이 필요해요. 계정 관리에서 '연결'을 눌러 주세요.", needsLogin = true)
+            LoadState.Failed(loginNeededMessage(accountId), needsLogin = true)
         }
         stores.forEach { setState(it.id, state) }
     }
@@ -347,7 +372,7 @@ class SyncService(
                     optionCount = items.count { it.kind == io.github.comenia.som.data.ItemKind.OPTION },
                 )
             } catch (e: NotLoggedInException) {
-                LoadState.Failed("로그인이 필요해요. 계정 관리에서 '연결'을 눌러 주세요.", needsLogin = true)
+                LoadState.Failed(loginNeededMessage(ps.accountId), needsLogin = true)
             } catch (e: TimeoutCancellationException) {
                 LoadState.Failed("응답이 없어요. 인터넷 연결을 확인해 주세요.", needsLogin = false)
             } catch (e: Exception) {
@@ -359,8 +384,8 @@ class SyncService(
     }
 
     private companion object {
-        /** 안내 화면을 건너뛴 뒤 화면이 넘어가길 기다리며 다시 확인하는 시간 */
-        const val AFTER_SKIP_GRACE_MS = 10_000L
+        /** 자동 로그인·안내 화면 건너뛰기 뒤 화면이 넘어가길 기다리며 다시 확인하는 시간 */
+        const val AFTER_AUTO_GRACE_MS = 10_000L
     }
 
     /** 연결(로그인)에 성공하면 그 계정 매장들의 "로그인 필요" 표시를 지운다 (계정 관리·매장 화면 함께). */
