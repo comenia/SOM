@@ -10,12 +10,12 @@ enum class Platform(
     /** 앱에서 뺀 플랫폼 (계정 추가 목록에 안 나오고, 남은 계정·매장은 앱 시작 시 지운다). 코드는 다시 쓸 수 있게 남겨 둔다. */
     val removed: Boolean = false,
 ) {
-    // 배민: 로그인 문제로 사용 안 함 (v0.20.0)
-    BAEMIN("배달의민족", "배민", true, removed = true),
+    BAEMIN("배달의민족", "배민", true),
     COUPANG_EATS("쿠팡이츠", "쿠팡", true),
     YOGIYO("요기요", "요기요", true),
     DDANGYO("땡겨요", "땡겨요", true),
-    NAVER("네이버 스마트플레이스", "네이버", true, hasOptions = false),
+    // 네이버: 로그인 문제로 사용 안 함 (v0.20.1)
+    NAVER("네이버 스마트플레이스", "네이버", true, hasOptions = false, removed = true),
     ;
 
     companion object {
