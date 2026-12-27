@@ -305,6 +305,7 @@ class SyncService(
         if (launchRefreshDone) return
         launchRefreshDone = true
         scope.launch {
+            runCatching { accounts.deleteRemovedPlatforms() }
             val visible = db.storeDao().getAll().filter { !it.hidden }.map { it.id }.toSet()
             val all = db.platformStoreDao().getAll().filter { it.storeId in visible }
             val since = dailyLoadThreshold(System.currentTimeMillis())

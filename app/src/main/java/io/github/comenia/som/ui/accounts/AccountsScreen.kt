@@ -99,7 +99,7 @@ fun AccountsScreen(
                     onConnect = { onConnect(account.id) },
                 )
             }
-            val missing = Platform.entries.filter { p -> accounts.none { it.platform == p } }
+            val missing = Platform.active.filter { p -> accounts.none { it.platform == p } }
             if (accounts.isNotEmpty() && missing.isNotEmpty()) {
                 item {
                     Text(

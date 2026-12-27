@@ -59,7 +59,7 @@ fun AccountEditScreen(
 ) {
     val isNew = accountId == null
     var loaded by rememberSaveable { mutableStateOf(isNew) }
-    var platform by rememberSaveable { mutableStateOf(Platform.BAEMIN) }
+    var platform by rememberSaveable { mutableStateOf(Platform.active.first()) }
     var alias by rememberSaveable { mutableStateOf("") }
     var loginId by rememberSaveable { mutableStateOf("") }
     // 비밀번호는 화면 회전 등으로 저장 상태(Bundle)에 남지 않도록 rememberSaveable 을 쓰지 않는다.
@@ -177,7 +177,7 @@ private fun PlatformPicker(selected: Platform, onSelect: (Platform) -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Platform.entries.forEach { p ->
+        Platform.active.forEach { p ->
             val on = p == selected
             val shape = RoundedCornerShape(12.dp)
             Box(

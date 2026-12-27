@@ -58,6 +58,13 @@ class AccountRepository(private val db: AppDatabase) {
         }
 
     /** 계정과 그 계정에서 불러온 매장·메뉴를 모두 지운다. */
+    /** 앱에서 뺀 플랫폼의 계정과 그 매장·메뉴를 지운다. */
+    suspend fun deleteRemovedPlatforms() {
+        Platform.entries.filter { it.removed }.forEach { p ->
+            dao.idsForPlatform(p).forEach { delete(it) }
+        }
+    }
+
     suspend fun delete(id: Long) = db.withTransaction {
         db.platformItemDao().deleteForAccount(id)
         db.itemLinkDao().deleteForAccount(id)

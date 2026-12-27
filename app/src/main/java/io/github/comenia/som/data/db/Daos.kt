@@ -33,6 +33,9 @@ interface PlatformAccountDao {
     @Query("SELECT * FROM platform_account WHERE id = :id")
     suspend fun get(id: Long): PlatformAccountEntity?
 
+    @Query("SELECT id FROM platform_account WHERE platform = :platform")
+    suspend fun idsForPlatform(platform: Platform): List<Long>
+
     @Query("SELECT COUNT(*) FROM platform_account WHERE platform = :platform AND id != :exceptId")
     suspend fun countForPlatform(platform: Platform, exceptId: Long): Int
 
